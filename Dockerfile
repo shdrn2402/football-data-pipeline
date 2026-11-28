@@ -1,6 +1,6 @@
 FROM python:3.13.14-slim
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.12.3 /uv /bin/
 
 RUN groupadd -r ingest_group && useradd -m -r -g ingest_group --shell /bin/false ingest_user
 
