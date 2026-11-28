@@ -27,6 +27,8 @@ vars:
   # A metric counts as recorded in a league season if its rate reaches this share
   # of the median over all league seasons.
   recorded_share: 0.5
+  # A market value older than this at a season cut-off is not used.
+  max_valuation_age_days: 365
 
 seeds:
   football:

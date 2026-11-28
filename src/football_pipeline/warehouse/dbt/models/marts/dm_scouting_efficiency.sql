@@ -189,6 +189,52 @@ indexed AS
                 - {{ var('discipline_penalty') }} * ifNull(cards_per_90_rank, 0) / 100
         ) AS efficiency_index
     FROM weighted
+),
+
+ranked_index AS
+(
+    SELECT
+        *,
+        {{ percentile('efficiency_index', peers ~ ', isNull(efficiency_index)') }} AS position_rank,
+        if(age_group = '', NULL, {{ percentile('efficiency_index', peers ~ ', age_group, isNull(efficiency_index)') }}) AS age_group_rank
+    FROM indexed
+),
+
+-- The season cut-off is 30 June after the season, the next one a year later.
+dated AS
+(
+    SELECT
+        r.*,
+        t.transfermarkt_player_id AS transfermarkt_player_id,
+        makeDate(r.season + 1, 6, 30) AS cutoff,
+        makeDate(r.season + 2, 6, 30) AS next_cutoff
+    FROM ranked_index AS r
+    LEFT JOIN {{ ref('stg_transfermarkt_matches') }} AS t ON t.player_id = r.player_id
+),
+
+-- ASOF takes the latest valuation on or before a cut-off. It counts if it is
+-- recent enough and the cut-off had passed when the dataset was loaded. Without
+-- a valuation the joined date is 1970-01-01, which is never recent enough.
+priced AS
+(
+    SELECT
+        d.*,
+        if(
+            d.cutoff <= (SELECT max(snapshot_date) FROM {{ ref('stg_transfermarkt_valuations') }})
+                AND dateDiff('day', v.valuation_date, d.cutoff) <= {{ var('max_valuation_age_days') }},
+            toNullable(v.market_value_eur), NULL
+        ) AS start_value,
+        if(
+            d.next_cutoff <= (SELECT max(snapshot_date) FROM {{ ref('stg_transfermarkt_valuations') }})
+                AND dateDiff('day', n.valuation_date, d.next_cutoff) <= {{ var('max_valuation_age_days') }}
+                AND n.valuation_date > d.cutoff,
+            toNullable(n.market_value_eur), NULL
+        ) AS next_value
+    FROM dated AS d
+    ASOF LEFT JOIN {{ ref('stg_transfermarkt_valuations') }} AS v
+        ON v.transfermarkt_player_id = d.transfermarkt_player_id AND d.cutoff >= v.valuation_date
+    ASOF LEFT JOIN {{ ref('stg_transfermarkt_valuations') }} AS n
+        ON n.transfermarkt_player_id = d.transfermarkt_player_id AND d.next_cutoff >= n.valuation_date
 )
 
 SELECT
@@ -227,12 +273,9 @@ SELECT
     CAST(suspension_matches_missed, 'Nullable(UInt16)') AS suspension_matches_missed,
     {{ nullable_decimal('position_rank', 5, 2) }} AS position_percentile,
     {{ nullable_decimal('age_group_rank', 5, 2) }} AS age_group_percentile,
-    {{ nullable_decimal('efficiency_index', 8, 3) }} AS efficiency_index
-FROM
-(
-    SELECT
-        *,
-        {{ percentile('efficiency_index', peers ~ ', isNull(efficiency_index)') }} AS position_rank,
-        if(age_group = '', NULL, {{ percentile('efficiency_index', peers ~ ', age_group, isNull(efficiency_index)') }}) AS age_group_rank
-    FROM indexed
-)
+    {{ nullable_decimal('efficiency_index', 8, 3) }} AS efficiency_index,
+    start_value::Nullable(Decimal(12, 2)) AS market_value_eur,
+    next_value::Nullable(Decimal(12, 2)) AS next_season_market_value_eur,
+    (next_value - start_value)::Nullable(Decimal(12, 2)) AS value_delta_eur,
+    {{ nullable_decimal('100 * toFloat64(next_value - start_value) / nullIf(toFloat64(start_value), 0)', 10, 2) }} AS price_growth_pct
+FROM priced
