@@ -265,7 +265,7 @@ Airflow is the main orchestrator. These DAGs exist only there; Kestra holds just
 
 ## 🗄 ClickHouse Data Model
 
-Each S3 path contains `date=<snapshot date>`, the day the data was extracted rather than the day a match was played. Every snapshot of a season stays in S3, and ClickHouse resolves them to one row per match.
+Each S3 path contains `date=<snapshot date>`, the date of the extraction run rather than the day a match was played. It is normally the day the data was extracted; a catch-up run or a manual `--snapshot-date` can differ, and `_metadata.ingested_at` keeps the actual time. Every snapshot of a season stays in S3, and ClickHouse resolves them to one row per match.
 
 | Table | ENGINE | PARTITION BY | ORDER BY |
 | :--- | :--- | :--- | :--- |
