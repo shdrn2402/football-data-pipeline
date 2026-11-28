@@ -36,9 +36,9 @@ flowchart TD
         Raw -->|dbt model and tests| Staging[(ClickHouse staging)]
     end
 
-    subgraph FutureScope ["Planned Analytics"]
-        Staging -.->|dbt model| Scouting[Scouting mart]
-        Scouting -.-> BI[Dashboards]
+    subgraph Analytics ["Analytics"]
+        Staging -->|dbt model| Scouting[Scouting mart]
+        Scouting -.-> BI[Dashboards, planned]
     end
 ```
 
@@ -327,6 +327,17 @@ A reloaded match replaces all its rows, because `ReplacingMergeTree` alone would
 
 ---
 
+## 🎯 Scouting Mart
+
+`dm_scouting_efficiency` holds one row per player and season: playing time, rates per 90 minutes, discipline, squad presence and an efficiency index that ranks a player against those of the same league, season and position ([specification](docs/scouting_mart_spec.md)). Build it after the staging models:
+```bash
+uv run football-warehouse build-mart
+```
+
+> **The index weights are subjective.** They are an expert choice made before any test against outcomes, not derived from data. Planned next: weights learned from team expected goals ([#83](https://github.com/shdrn2402/football-data-pipeline/issues/83)) and a model of next season market value ([#84](https://github.com/shdrn2402/football-data-pipeline/issues/84)). Their results will be reported next to this version, whatever they show.
+
+---
+
 ## 🔍 Source Data Limitations
 
 API-Football is a live source with gaps. These findings are **preliminary**: the first rows were measured on the free plan, mostly on samples from the 2023 season, and the rows marked 2026 or full season on the data loaded with a paid plan. They are re-checked as data arrives, and the decisions may change. They shape the planned scouting mart ([specification](docs/scouting_mart_spec.md)).
@@ -339,6 +350,7 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 | The `substitute` flag gave other than 11 starters in 412 of 1062 team matches of 2026 | Starters are taken from the lineups, which held 11 in every case |
 | Two players of one match shared an ID (2 cases in 531 matches) | The entry with minutes is kept, as the profile belongs to that player; a data test reports the case |
 | Lineups and statistics of a match can name one footballer by two IDs: without a fix, 993 team matches had other than 11 starters | The two IDs are linked inside the match by shirt number, surname and profiles, with a reviewed list for exceptions ([rule](docs/scouting_mart_spec.md#4-rules)); 95 team matches are left. The original ID is kept |
+| Whole league seasons lack a metric, which a missing-means-zero rule turns into zeros: no interceptions in 2015-2017, no pass accuracy before 2020 | The mart treats a metric not recorded in a league season as `NULL` and shifts its weight to the other metrics. All index metrics exist from 2021 |
 | `passes.accuracy` holds the number of accurate passes, not a percentage | The percentage is computed from it and `passes.total` |
 | The `age` field of a player is the current age, even for a past season | Age is computed from the date of birth |
 
@@ -354,5 +366,7 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 - [x] Local ClickHouse deployment via Docker Compose
 - [x] Batch loading from S3 into ClickHouse (fixtures, Airflow)
 - [x] Fixtures staging built with dbt, with data tests
-- [ ] Player match staging and scouting mart with dbt
+- [x] Player match staging and scouting mart with dbt
+- [ ] Market values and a backtest of the efficiency index
+- [ ] Index weights learned from data, and a market value model
 - [ ] Interactive analytical dashboard (Metabase or Superset)
