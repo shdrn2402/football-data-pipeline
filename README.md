@@ -330,10 +330,9 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 
 | Finding | Decision |
 |---|---|
-| `/injuries` returned no rows for Liga Portugal and the Belgian Pro League (2023 and 2024) | Injury availability comes from `/sidelined` for all four leagues, so players stay comparable |
-| `/sidelined` covered 161 of 171 injury absences of 20 often injured Eredivisie players | Good enough as that single source; `/injuries` cross-checks it where it exists |
+| No source records injuries completely and equally for all leagues: `/sidelined` covered 8% to 63% of the injury absences of `/injuries` by league, and `/injuries` is close to empty for Liga Portugal and the Belgian Pro League | Injury availability is dropped from the scouting mart and its index ([assessment](docs/availability_assessment.md)) |
+| Absence from the matchday squad catches 92% to 99% of known injury absences by league, but only 12% to 33% of such absences are confirmed injuries | Kept as an informational count, `matches_out_of_squad`, outside the index. The criteria set beforehand had no precision threshold, which the assessment states openly |
 | `/sidelined` covered only 20 of 113 suspension absences in Eredivisie (18%) and 12 of 110 in EFL Championship (11%) | Suspended matches are counted from `/injuries` only and stay `NULL` elsewhere. Using the gaps would make players of two leagues look more disciplined. Deriving them from cards would need the rules of each league and cup matches that are not loaded. Cards per 90 minutes still measure discipline everywhere |
-| Full season 2023: `/sidelined` covered 71% of injury absences in EFL Championship and 91% in Eredivisie. In the ongoing season 2026: 18% and 27%, none of it by periods with an end date | The single-source decision holds only for finished seasons; availability of the ongoing season is still open |
 | The `substitute` flag gave other than 11 starters in 412 of 1062 team matches of 2026 | Starters are taken from the lineups, which held 11 in every case |
 | Two players of one match shared an ID (2 cases in 531 matches) | The entry with minutes is kept, as the profile belongs to that player; a data test reports the case |
 | `passes.accuracy` holds the number of accurate passes, not a percentage | The percentage is computed from it and `passes.total` |
