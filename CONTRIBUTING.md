@@ -51,7 +51,7 @@
 * **Language:** English.
 * **Title Format:** `<Type>(<scope>): <Description>`
   * The type prefix and the description after the colon MUST start with a capital letter.
-  * *Example:* `Feature(kestra): Implement data ingestion flow`
+  * *Example:* `Feature(airflow): Implement data ingestion DAG`
 * **Body Requirements:**
   * Must contain a brief summary of implemented changes.
   * Must link and automatically close the target issue using closing keywords (e.g., `Closes #<issue-id>`).
@@ -61,7 +61,7 @@
 
 All feature branches must start with a category prefix followed by a slash and a short descriptive name in **kebab-case**:
 
-* `feature/<short-description>` – for new capabilities, flows, or pipelines (e.g., `feature/kestra-ingestion-flow`, `feature/kestra-parent-orchestrator`).
+* `feature/<short-description>` – for new capabilities, flows, or pipelines (e.g., `feature/airflow-ingestion-dag`, `feature/scouting-mart`).
 * `fix/<short-description>` – for bug fixes (e.g., `fix/rate-limit-retry`).
 * `chore/<short-description>` – for repo maintenance, CI/CD, or dependency upgrades.
 
