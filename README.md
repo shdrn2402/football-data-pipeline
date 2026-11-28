@@ -338,15 +338,20 @@ uv run football-transfermarkt --snapshot-date <date>               # dataset fil
 uv run football-warehouse load-transfermarkt --snapshot-date <date>  # S3 -> raw
 uv run football-warehouse build-transfermarkt-staging              # staging and player matches
 ```
-`stg_players` must be built first. `stg_transfermarkt_matches` links the players of both sources by date of birth and name and keeps the rule that matched them ([specification](docs/scouting_mart_spec.md#market-value-source)).
+`stg_players` must be built first. `build-mart` rebuilds these models too, and leaves the values `NULL` until a snapshot is loaded. `stg_transfermarkt_matches` links the players of both sources by date of birth and name and keeps the rule that matched them ([specification](docs/scouting_mart_spec.md#market-value-source)).
 
 ---
 
 ## 🎯 Scouting Mart
 
-`dm_scouting_efficiency` holds one row per player and season: playing time, rates per 90 minutes, discipline, squad presence and an efficiency index that ranks a player against those of the same league, season and position ([specification](docs/scouting_mart_spec.md)). `football_facts` rebuilds it at the end of every run; by hand, build it after the staging models:
+`dm_scouting_efficiency` holds one row per player and season: playing time, rates per 90 minutes, discipline, squad presence, market values at the end of the season and a year later, and an efficiency index that ranks a player against those of the same league, season and position ([specification](docs/scouting_mart_spec.md)). `football_facts` rebuilds it at the end of every run; by hand, build it after the staging models:
 ```bash
 uv run football-warehouse build-mart
+```
+
+**Backtest, 2021 to 2024.** Players in the top fifth of the index grew in market value more often than comparable players: by 6.6 percentage points (95% interval 2.1 to 11.3). That is **below the 10 points set beforehand**, and the index was not shown to beat a ranking by API rating alone. Method, full results and limits: [docs/backtest.md](docs/backtest.md).
+```bash
+uv run football-warehouse backtest   # needs the mart with market values
 ```
 
 > **The index weights are subjective.** They are an expert choice made before any test against outcomes, not derived from data. Planned next: weights learned from team expected goals ([#83](https://github.com/shdrn2402/football-data-pipeline/issues/83)) and a model of next season market value ([#84](https://github.com/shdrn2402/football-data-pipeline/issues/84)). Their results will be reported next to this version, whatever they show.
@@ -382,6 +387,6 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 - [x] Batch loading from S3 into ClickHouse (fixtures, Airflow)
 - [x] Fixtures staging built with dbt, with data tests
 - [x] Player match staging and scouting mart with dbt
-- [ ] Market values and a backtest of the efficiency index
+- [x] Market values and a backtest of the efficiency index
 - [ ] Index weights learned from data, and a market value model
 - [ ] Interactive analytical dashboard (Metabase or Superset)
