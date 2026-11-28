@@ -8,7 +8,7 @@ The platform solves two tasks in two stages:
 
 | Stage | Task | Data |
 |---|---|---|
-| v1 | Find talented players by on-pitch efficiency, discipline and availability | API-Football |
+| v1 | Find talented players by on-pitch efficiency and discipline | API-Football |
 | v2 | Find undervalued players and backtest whether high efficiency leads to market value growth | API-Football and market values from transfermarkt-datasets |
 
 Player statistics are the core. Match results are secondary context. Screening and backtesting use finished seasons. The ongoing season is loaded during the paid plan month to demonstrate work with live data.
@@ -81,14 +81,15 @@ A season is identified by its start year. The mart is rebuilt per season across 
 | `fouls_committed_per_90`, `fouls_drawn_per_90` | `Nullable(Decimal(5,2))` | |
 | `penalties_conceded` | `Nullable(UInt8)` | API field `penalty.commited` (spelled this way) |
 
-### Availability
+### Squad presence and suspensions
+
+Informational: these fields enter neither the index nor the percentiles. Injury availability was dropped, see [the assessment](availability_assessment.md).
 
 | Field | Type | Description |
 |---|---|---|
-| `injury_days_lost` | `Nullable(UInt16)` | Days out through injury or illness within the season (`/sidelined`) |
-| `injury_matches_missed` | `Nullable(UInt16)` | Club matches dated within an injury or illness period of `/sidelined` |
+| `squad_matches` | `Nullable(UInt16)` | Club matches with player statistics, from the first to the last match of the season that lists the player, summed over clubs |
+| `matches_out_of_squad` | `Nullable(UInt16)` | Those matches that do not list the player. Not a measure of injuries: only 12% to 33% are confirmed as injuries. `NULL`, like `squad_matches`, for a player listed in a single match |
 | `suspension_matches_missed` | `Nullable(UInt16)` | `/injuries` rows of type `Missing Fixture` with reason `Red Card`, `Yellow Cards` or `Suspended`. `NULL` for league seasons without `/injuries` data |
-| `availability_rate` | `Nullable(Decimal(4,3))` | `1 - injury_matches_missed / club matches`, from `0.000` to `1.000` |
 
 ### Context and score
 
@@ -113,17 +114,14 @@ A season is identified by its start year. The mart is rebuilt per season across 
 - **Minutes threshold:** 450, set in configuration. Players below it stay in the mart but get no percentiles and no index.
 - **Age groups** (by `age_at_season_start`): under 21, 21 to 23, 24 and older.
 - **Impact substitutes:** `is_impact_sub` marks players below the threshold with at least 3 goals and assists combined.
-- **Availability:** only injuries and illness lower `availability_rate`. Suspensions are counted separately, and unused matches on the bench do not count.
-- **One source for all leagues:** availability comes from `/sidelined`, so leagues are comparable. `/injuries` has no data for some leagues and is used only to cross-check where it exists.
+- **No injury availability:** no source records injuries completely and equally for all leagues. Missing records are never read as `healthy`.
 - **Suspensions are never estimated:** `/sidelined` misses most of them and card rules differ between leagues, so a league season without `/injuries` keeps `NULL`. Cards from match statistics still cover discipline in every league.
 - **Starting eleven:** taken from `lineups.startXI`. The `substitute` flag of the player statistics is not used.
 - **Shared player ID:** if a match lists one ID twice, the entry with the most minutes is kept.
 - **Missing statistics:** for a player with minutes in a match with statistics, a `null` counting statistic means `0`. For unused substitutes, and for matches where no player has a pass count, it stays `NULL`. `rating` is never filled in.
-- **Never asked or never absent:** a player in the requested list of a `/sidelined` snapshot without periods has no known absence. A player not in the list has `NULL`.
 - **Several clubs or leagues:** statistics are summed. Percentiles use the primary league.
-- **Efficiency index:** weighted percentiles with weights per position, a discipline penalty, multiplied by availability. Weights are fixed before any backtest.
+- **Efficiency index:** weighted percentiles with weights per position, a discipline penalty. Weights are fixed before any backtest.
 - **No data leakage:** features use only what was known on the season cut-off date. `next_season_market_value_eur`, `value_delta_eur` and `price_growth_pct` are targets and never feed the index.
-- **Injury periods:** clipped to the season dates, so a period crossing two seasons is not counted twice. The summer break is not counted.
 - **`Questionable` rows** in `/injuries` are not missed matches.
 
 ## 5. Loading rules
@@ -153,8 +151,8 @@ A daily snapshot of the fixture list stays in S3, so changes can be replayed aft
 | Data | Endpoint | Notes |
 |---|---|---|
 | Match statistics, events, lineups | `/fixtures` with `id` (free plan) or `ids` (paid plan, up to 20 matches) | `ids` is rejected on the free plan |
-| Injuries per match | `/injuries` with `league` and `season` | No injury dates. Reasons include cards, suspensions and national team duty. Cross-check only |
-| Absence periods | `/sidelined` with `players`, at most 20 per request | Includes suspensions. Players without periods are omitted |
+| Injuries per match | `/injuries` with `league` and `season` | No injury dates. Reasons include cards, suspensions and national team duty. The mart takes suspensions from it |
+| Absence periods | `/sidelined` with `players`, at most 20 per request | Includes suspensions. Players without periods are omitted. No mart field uses it since #70 |
 | Age and nationality | `/players` with `league` and `season`, 20 players per page | The free plan returns at most 3 pages. Age is computed from the date of birth, as the `age` field is the current one |
 | Market value | [transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets): `player_valuations` and `players` | v2, see below |
 
@@ -204,17 +202,12 @@ Checked on 2026-11-27 on files dated 2026-09-05. `player_valuations` holds 65630
 To verify on data before the related fields are implemented:
 
 - Does `null` mean zero in all four tracked leagues, and what if only some statistics of a match are covered?
-- Are date of birth and absence periods filled for all players, not only in samples?
-- How complete and how fresh is `/sidelined` for the ongoing season in each league?
-- How should `end: null` in `/sidelined` be treated? It also occurs in old records followed by newer ones.
-- Which `/sidelined` types count as injury or illness, for example `Unknown`?
+- Is the date of birth filled for all players, not only in samples?
 - Does `/players` list everyone who appears in match details, for whole leagues?
 - Do `/injuries` suspension rows agree with the cards in match statistics?
-- Availability of the ongoing season: `/sidelined` lags. Choose between `NULL`, `/injuries` where it exists, and absence from the matchday squad.
-- After the paid load, what is the coverage of `/injuries` and `/sidelined`, including suspensions, for all tracked leagues and seasons?
+- How complete are the suspensions of `/injuries` in each league season?
 
 To decide:
 
 - Position weights of the efficiency index
-- `availability_rate` for a player with several clubs
 - Terms of use of the market value data and the maximum age of a valuation
