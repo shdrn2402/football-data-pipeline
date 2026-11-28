@@ -12,7 +12,8 @@ def make_config(**settings):
     config = yaml.safe_load(CONFIG_PATH.read_text())
     config["api_football_key"] = "test-key"
     config["aws_s3_landing_bucket"] = "test-bucket"
-    config["api"]["endpoints"]["match_details"].update(settings)
+    endpoint = config["api"]["endpoints"]["match_details"]
+    endpoint.update({"batch_size": 1, "max_fixtures_per_run": 10, **settings})
     return config
 
 
@@ -185,3 +186,84 @@ def test_invalid_input_fails_before_any_request(monkeypatch, settings, arguments
         run(make_config(**settings), **arguments)
 
     assert log["requests"] == []
+
+
+def ids(log):
+    return [request["id"] for request in log["requests"]]
+
+
+def test_a_postponed_match_is_loaded_once_it_is_played(monkeypatch):
+    log = fake_services(
+        monkeypatch,
+        fixtures=[(1, "FT", "2023-08-11"), (2, "PST", "2023-08-12")],
+        stored=[1],
+    )
+    run(make_config(refresh_days=0))
+    assert ids(log) == []
+
+    # A later snapshot: the match got a new date and was played.
+    log = fake_services(
+        monkeypatch,
+        fixtures=[(1, "FT", "2023-08-11"), (2, "FT", "2023-10-04")],
+        stored=[1],
+    )
+    run(make_config(refresh_days=0))
+
+    assert ids(log) == [2]
+
+
+def test_a_moved_date_does_not_download_a_match_before_it_is_played(monkeypatch):
+    log = fake_services(monkeypatch, fixtures=[(1, "NS", "2023-12-01")])
+
+    run(make_config())
+
+    assert ids(log) == []
+
+
+@pytest.mark.parametrize(
+    ("refresh_days", "expected"),
+    [(None, [5, 2, 3]), (0, [5]), (1, [5, 3]), (30, [5, 1, 2, 3])],
+)
+def test_recent_matches_are_downloaded_again_after_new_ones(
+    monkeypatch, refresh_days, expected
+):
+    log = fake_services(
+        monkeypatch,
+        fixtures=[
+            (1, "FT", "2026-11-01"),
+            (2, "FT", "2026-11-24"),
+            (3, "FT", "2026-11-26"),
+            (5, "FT", "2026-10-01"),
+        ],
+        stored=[1, 2, 3],
+    )
+
+    run(make_config(refresh_days=3), refresh_days=refresh_days)
+
+    assert ids(log) == expected
+
+
+def test_later_as_of_dates_download_only_the_new_matches(monkeypatch):
+    log = fake_services(monkeypatch, fixtures=SEASON)
+    run(make_config(), as_of_date="2023-08-12")
+    assert ids(log) == [1, 2]
+
+    log = fake_services(monkeypatch, fixtures=SEASON, stored=[1, 2])
+    run(make_config(), as_of_date="2023-08-14")
+
+    assert ids(log) == [3, 6]
+
+
+def test_corrected_details_replace_the_stored_object(monkeypatch):
+    fixtures = [(1, "FT", "2026-11-26")]
+    log = fake_services(
+        monkeypatch,
+        fixtures=fixtures,
+        stored=[1],
+        respond=lambda requested: [details(1, events=[{"corrected": True}])],
+    )
+
+    run(make_config())
+
+    envelope = log["uploads"][key_of(1)]
+    assert envelope["payload"]["response"][0]["events"] == [{"corrected": True}]
