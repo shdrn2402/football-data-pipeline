@@ -1,5 +1,6 @@
 import logging
 import time
+from datetime import date, timedelta
 
 from football_pipeline.domain.schemas import DataEnvelope, Metadata
 from football_pipeline.extractors.football_api import fetch_data
@@ -18,21 +19,41 @@ MAX_BATCH_SIZE = 20
 DETAIL_SECTIONS = ("events", "lineups", "statistics", "players")
 
 
-def select_finished_fixtures(snapshot: dict, finished_statuses: list[str]) -> list[int]:
-    """Returns the IDs of finished matches of a fixtures snapshot, oldest first."""
+def select_finished_fixtures(
+    snapshot: dict, finished_statuses: list[str], as_of_date: str | None = None
+) -> list[dict]:
+    """Returns finished matches of a fixtures snapshot, oldest first.
+
+    Postponed, abandoned and cancelled matches have another status, so they are
+    picked up by a later run once they are played.
+
+    Args:
+        snapshot (dict): A fixtures snapshot.
+        finished_statuses (list[str]): Statuses of a played match.
+        as_of_date (str | None): Leaves out matches played after this date.
+    """
     finished = [
         item["fixture"]
         for item in snapshot["payload"]["response"]
         if item["fixture"]["status"]["short"] in finished_statuses
+        and (as_of_date is None or item["fixture"]["date"][:10] <= as_of_date)
     ]
-    finished.sort(key=lambda fixture: (fixture["date"], fixture["id"]))
-    return [fixture["id"] for fixture in finished]
+    return sorted(finished, key=lambda fixture: (fixture["date"], fixture["id"]))
 
 
-def find_pending_fixtures(
-    config: dict, league_id: int, season: int, snapshot_date: str
+def find_fixtures_to_download(
+    config: dict,
+    league_id: int,
+    season: int,
+    snapshot_date: str,
+    as_of_date: str | None = None,
+    refresh_days: int = 0,
 ) -> list[int]:
-    """Returns finished matches of a snapshot whose details are not in S3 yet."""
+    """Returns matches to download: those not stored yet, then recent stored ones.
+
+    A stored match is recent if it was played within refresh_days before the
+    as-of date, or before the snapshot date without one.
+    """
     endpoints = config["api"]["endpoints"]
     bucket = config["aws_s3_landing_bucket"]
     template = endpoints[ENDPOINT]["s3_template"]
@@ -46,17 +67,23 @@ def find_pending_fixtures(
     finished = select_finished_fixtures(
         read_json_from_s3(bucket, snapshot_key),
         endpoints[ENDPOINT]["finished_statuses"],
+        as_of_date,
     )
     stored = list_s3_keys(bucket, prefix=template.partition("{")[0])
-    pending = [
-        fixture_id
-        for fixture_id in finished
-        if build_s3_key(template, fixture=fixture_id) not in stored
-    ]
+    reference = date.fromisoformat(as_of_date or snapshot_date)
+    oldest_recent = (reference - timedelta(days=refresh_days)).isoformat()
+
+    new, recent = [], []
+    for fixture in finished:
+        if build_s3_key(template, fixture=fixture["id"]) not in stored:
+            new.append(fixture["id"])
+        elif refresh_days and fixture["date"][:10] >= oldest_recent:
+            recent.append(fixture["id"])
     logger.info(
-        f"Snapshot has {len(finished)} finished matches, {len(pending)} not stored yet."
+        f"Snapshot has {len(finished)} finished matches: {len(new)} not stored yet, "
+        f"{len(recent)} stored ones to download again."
     )
-    return pending
+    return new + recent
 
 
 def store_match(
@@ -98,13 +125,15 @@ def run_match_details_pipeline(
     season: int | None = None,
     fixture_id: int | None = None,
     max_fixtures: int | None = None,
+    as_of_date: str | None = None,
+    refresh_days: int | None = None,
 ) -> None:
     """
     Downloads match details to S3, one object per match.
 
     Takes finished matches of the league season from the fixtures snapshot of
-    snapshot_date and skips those already stored, so an interrupted or limited run
-    continues where it stopped.
+    snapshot_date. Stored matches are skipped, so an interrupted or limited run
+    continues where it stopped; only recently played ones are downloaded again.
 
     Args:
         config (dict): Application configuration with secrets.
@@ -113,6 +142,9 @@ def run_match_details_pipeline(
         season (int | None): Season of the snapshot.
         fixture_id (int | None): Downloads this match only, even if it is stored.
         max_fixtures (int | None): Matches per run, overrides the configuration.
+        as_of_date (str | None): Acts as if later matches had not been played.
+        refresh_days (int | None): Overrides the configuration. Defaults to 0 with
+            an as-of date, so such runs download only new matches.
 
     Raises:
         ValueError: If filters or settings are invalid, or the API omits a
@@ -127,14 +159,22 @@ def run_match_details_pipeline(
         raise ValueError(f"batch_size must be from 1 to {MAX_BATCH_SIZE}.")
     if max_fixtures < 1:
         raise ValueError("The number of fixtures per run must be positive.")
+    if refresh_days is None:
+        refresh_days = 0 if as_of_date else endpoint_config["refresh_days"]
+    if refresh_days < 0:
+        raise ValueError("refresh_days cannot be negative.")
 
     if fixture_id is not None:
         selected = [fixture_id]
     elif league_id is None or season is None:
         raise ValueError(f"'{ENDPOINT}' needs a fixture, or a league and a season.")
     else:
-        pending = find_pending_fixtures(config, league_id, season, snapshot_date)
-        selected = pending[:max_fixtures]
+        wanted = find_fixtures_to_download(
+            config, league_id, season, snapshot_date, as_of_date, refresh_days
+        )
+        selected = wanted[:max_fixtures]
+        if left := len(wanted) - len(selected):
+            logger.warning(f"{left} matches are left for the next run.")
 
     for start in range(0, len(selected), batch_size):
         if start:

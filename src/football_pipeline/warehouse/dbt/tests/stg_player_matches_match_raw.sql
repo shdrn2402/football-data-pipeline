@@ -1,4 +1,4 @@
--- Staging must hold exactly the players of the latest details of every match.
+-- Staging must hold exactly the player IDs of the latest details of every match.
 -- A match whose latest details came without players is reported too.
 SELECT fixture_id
 FROM
@@ -6,13 +6,16 @@ FROM
     SELECT
         fixture_id,
         ingested_at,
-        arraySum(
-            team -> arrayCount(
-                entry -> JSONExtractUInt(entry, 'player', 'id') != 0,
-                JSONExtractArrayRaw(team, 'players')
-            ),
-            JSONExtractArrayRaw(payload, 'players')
-        ) AS expected
+        length(arrayDistinct(arrayFilter(
+            id -> id != 0,
+            arrayFlatten(arrayMap(
+                team -> arrayMap(
+                    entry -> JSONExtractUInt(entry, 'player', 'id'),
+                    JSONExtractArrayRaw(team, 'players')
+                ),
+                JSONExtractArrayRaw(payload, 'players')
+            ))
+        ))) AS expected
     FROM {{ source('raw', 'raw_match_details') }} FINAL
 ) AS raw
 FULL OUTER JOIN
