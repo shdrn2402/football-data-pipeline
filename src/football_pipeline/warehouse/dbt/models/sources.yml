@@ -15,3 +15,7 @@ sources:
         description: One row per requested player of a sidelined snapshot.
       - name: raw_injuries
         description: One row per player and match of an injuries snapshot.
+      - name: raw_transfermarkt_players
+        description: One row per player of a transfermarkt-datasets snapshot.
+      - name: raw_transfermarkt_player_valuations
+        description: One row per player and date of a transfermarkt-datasets snapshot.

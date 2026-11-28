@@ -22,6 +22,16 @@ PLAYER_MODELS = (
 )
 
 
+# Matching reads stg_players, which must be built already.
+TRANSFERMARKT_MODELS = (
+    "stg_transfermarkt_players",
+    "stg_transfermarkt_valuations",
+    "transfermarkt_match_overrides",
+    "transfermarkt_match_rejections",
+    "stg_transfermarkt_matches",
+)
+
+
 def run_dbt(arguments: list[str]) -> bool:
     """Runs one dbt command and tells whether it succeeded.
 
@@ -86,6 +96,12 @@ def build_player_staging(profiles_only: bool = False) -> None:
         build_models(("+stg_players",), indirect_selection="cautious")
     else:
         build_models(PLAYER_MODELS)
+
+
+def build_transfermarkt_staging() -> None:
+    """Builds market value staging and the player matches."""
+    run_sql_file("create_tables.sql")
+    build_models(TRANSFERMARKT_MODELS, indirect_selection="cautious")
 
 
 def build_mart() -> None:

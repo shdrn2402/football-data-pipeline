@@ -11,6 +11,26 @@ tracked:
   # Loaded by scheduled runs.
   ongoing_season: 2026
 
+# Market values: the open dataset https://github.com/dcaribou/transfermarkt-datasets
+# built from Transfermarkt data. Used for this non-commercial study project only;
+# the files stay in the private bucket and are never committed or redistributed.
+# Updates are paused (data to 2026-07-06), so it is loaded by hand.
+transfermarkt:
+  base_url: "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data"
+  s3_template: "raw/transfermarkt/{dataset}/date={snapshot_date}/{dataset}.csv.gz"
+  # Dataset name to the columns the warehouse reads.
+  datasets:
+    players:
+      - player_id
+      - name
+      - date_of_birth
+      - country_of_citizenship
+    player_valuations:
+      - player_id
+      - date
+      - market_value_in_eur
+      - current_club_name
+
 api:
   base_url: "https://v3.football.api-sports.io"
   # An empty API response fails the run, so it cannot overwrite a stored object.

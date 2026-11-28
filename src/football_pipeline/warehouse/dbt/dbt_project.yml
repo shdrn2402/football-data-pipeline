@@ -35,6 +35,16 @@ seeds:
         position: String
         metric_group: String
         weight: UInt8
+    transfermarkt_match_overrides:
+      +column_types:
+        player_id: UInt64
+        transfermarkt_player_id: UInt64
+        reason: String
+    transfermarkt_match_rejections:
+      +column_types:
+        player_id: UInt64
+        transfermarkt_player_id: UInt64
+        reason: String
     player_id_overrides:
       +column_types:
         lineup_id: UInt64
