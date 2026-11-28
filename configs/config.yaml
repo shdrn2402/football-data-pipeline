@@ -1,3 +1,16 @@
+# The leagues and seasons the incremental DAG loads. The only place to list them.
+tracked:
+  leagues:
+    - {id: 40, name: "EFL Championship"}
+    - {id: 88, name: "Eredivisie"}
+    - {id: 94, name: "Liga Portugal"}
+    - {id: 144, name: "Belgian Pro League"}
+  # A season is identified by its start year. The Belgian Pro League has player
+  # statistics only from 2020, so earlier seasons are loaded without it.
+  seasons: [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+  # Loaded by scheduled runs.
+  ongoing_season: 2026
+
 api:
   base_url: "https://v3.football.api-sports.io"
   # An empty API response fails the run, so it cannot overwrite a stored object.
@@ -67,9 +80,13 @@ api:
       path: "/fixtures"
       s3_template: "raw/facts/match_details/fixture_id={fixture}"
       # 1 sends "id" (free plan). 2 to 20 sends "ids" (paid plan).
-      batch_size: 1
-      # Protects the daily quota. Override with --max-fixtures.
-      max_fixtures_per_run: 10
+      batch_size: 20
+      # Protects the daily quota, enough for a whole league season. Use batch_size 1
+      # and about 10 on the free plan. Override with --max-fixtures.
+      max_fixtures_per_run: 1000
+      # Stored matches played this many days back are downloaded again, as the
+      # source adds and corrects details late. Override with --refresh-days.
+      refresh_days: 3
       finished_statuses: ["FT", "AET", "PEN"]
 
     players_statistics:

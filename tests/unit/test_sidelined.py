@@ -16,7 +16,7 @@ def make_config(**settings):
     return config
 
 
-def fake_services(monkeypatch, player_ids, respond=None):
+def fake_services(monkeypatch, player_ids, respond=None, dates=("2026-11-27",)):
     """Replaces S3 and the API. By default every player has one absence."""
     log = {"requests": [], "uploads": {}, "read": [], "waits": []}
 
@@ -32,6 +32,10 @@ def fake_services(monkeypatch, player_ids, respond=None):
         log["read"].append(key)
         return {"payload": {"response": [{"player": {"id": i}} for i in player_ids]}}
 
+    def fake_list(bucket, prefix):
+        return {f"{prefix}{day}/data.json" for day in dates}
+
+    monkeypatch.setattr(sidelined, "list_s3_keys", fake_list)
     monkeypatch.setattr(sidelined, "fetch_data", fake_fetch_data)
     monkeypatch.setattr(sidelined, "read_json_from_s3", fake_read)
     monkeypatch.setattr(
@@ -127,4 +131,33 @@ def test_invalid_input_fails_before_any_request(monkeypatch, settings, arguments
         run(make_config(**settings), **arguments)
 
     assert log["read"] == []
+    assert log["requests"] == []
+
+
+def test_the_latest_players_snapshot_up_to_the_date_is_read(monkeypatch):
+    log = fake_services(
+        monkeypatch,
+        player_ids=[1],
+        dates=("2026-11-09", "2026-11-23", "2026-11-30"),
+    )
+
+    run(make_config())
+
+    suffix = "league_id=88/season=2023"
+    assert log["read"] == [
+        f"raw/facts/players_statistics/{suffix}/date=2026-11-23/data.json"
+    ]
+    # The result keeps the date of the run.
+    assert list(log["uploads"]) == [
+        f"raw/facts/sidelined/{suffix}/date=2026-11-27/data.json"
+    ]
+
+
+@pytest.mark.parametrize("dates", [(), ("2026-11-28",)])
+def test_a_missing_players_snapshot_fails_before_any_request(monkeypatch, dates):
+    log = fake_services(monkeypatch, player_ids=[1], dates=dates)
+
+    with pytest.raises(ValueError, match="No players snapshot"):
+        run(make_config())
+
     assert log["requests"] == []

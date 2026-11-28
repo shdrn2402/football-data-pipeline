@@ -34,7 +34,11 @@ def run_dbt(arguments: list[str]) -> bool:
     return subprocess.run(command, cwd=WORK_DIR, check=False).returncode == 0
 
 
-def build_models(selection: tuple[str, ...], variables: dict | None = None) -> None:
+def build_models(
+    selection: tuple[str, ...],
+    variables: dict | None = None,
+    indirect_selection: str | None = None,
+) -> None:
     """Builds the selected dbt models and runs their tests.
 
     Raises:
@@ -53,6 +57,8 @@ def build_models(selection: tuple[str, ...], variables: dict | None = None) -> N
         "--select",
         *selection,
     ]
+    if indirect_selection:
+        arguments += ["--indirect-selection", indirect_selection]
     if variables:
         arguments += ["--vars", json.dumps(variables)]
     if not run_dbt(arguments):
@@ -68,7 +74,15 @@ def build_staging(league_id: int, season: int, snapshot_date: str) -> None:
     )
 
 
-def build_player_staging() -> None:
-    """Builds player staging from everything loaded into the raw player tables."""
+def build_player_staging(profiles_only: bool = False) -> None:
+    """Builds player staging from everything loaded into the raw player tables.
+
+    Args:
+        profiles_only (bool): Builds just the player profiles, without the tests
+            that compare them with other models, which may not exist yet.
+    """
     run_sql_file("create_tables.sql")
-    build_models(PLAYER_MODELS)
+    if profiles_only:
+        build_models(("+stg_players",), indirect_selection="cautious")
+    else:
+        build_models(PLAYER_MODELS)

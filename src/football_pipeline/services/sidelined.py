@@ -6,6 +6,7 @@ from football_pipeline.extractors.football_api import fetch_data
 from football_pipeline.storage.s3 import (
     add_filter_partitions,
     build_s3_key,
+    list_s3_keys,
     read_json_from_s3,
     upload_to_s3,
 )
@@ -27,6 +28,29 @@ def build_key(config: dict, endpoint: str, filters: dict, snapshot_date: str) ->
     )
 
 
+def find_latest_players_snapshot(
+    config: dict, filters: dict, snapshot_date: str
+) -> str:
+    """Returns the key of the newest players snapshot not later than snapshot_date.
+
+    Players are a slowly changing dimension, extracted less often than absences.
+
+    Raises:
+        ValueError: If there is no such snapshot.
+    """
+    target = build_key(config, "players_statistics", filters, snapshot_date)
+    prefix = target.partition("date=")[0] + "date="
+    keys = list_s3_keys(config["aws_s3_landing_bucket"], prefix)
+    # Keys differ only in the ISO date, so they sort by it.
+    earlier = sorted(key for key in keys if key <= target)
+    if not earlier:
+        raise ValueError(
+            f"No players snapshot up to {snapshot_date} under {prefix}. "
+            "Extract players_statistics first."
+        )
+    return earlier[-1]
+
+
 def run_sidelined_pipeline(
     config: dict,
     snapshot_date: str,
@@ -37,21 +61,23 @@ def run_sidelined_pipeline(
     """
     Downloads the absence periods of a league season's players to one S3 snapshot.
 
-    The players come from the players_statistics snapshot of the same date. Nothing
-    is stored unless every batch succeeds, as a partial snapshot would look complete.
+    The players come from the latest players_statistics snapshot up to this date.
+    Nothing is stored unless every batch succeeds, as a partial snapshot would look
+    complete.
     The requested IDs are kept in the metadata: the API omits players without any
     absence, so only that list tells them from players never asked about.
 
     Args:
         config (dict): Application configuration with secrets.
-        snapshot_date (str): Date of the players snapshot to read and of the result.
+        snapshot_date (str): Date of the result. Players come from a snapshot of
+            this date or an earlier one.
         league_id (int | None): League of the snapshot.
         season (int | None): Season of the snapshot.
         team_id (int | None): Reads and writes the snapshot of one team.
 
     Raises:
-        ValueError: If filters or settings are invalid, the players snapshot is
-            empty, or the API returns no periods at all.
+        ValueError: If filters or settings are invalid, no players snapshot exists
+            or it is empty, or the API returns no periods at all.
     """
     if league_id is None or season is None:
         raise ValueError(f"'{ENDPOINT}' needs a league and a season.")
@@ -66,7 +92,8 @@ def run_sidelined_pipeline(
     if team_id is not None:
         filters["team"] = team_id
 
-    players_key = build_key(config, "players_statistics", filters, snapshot_date)
+    players_key = find_latest_players_snapshot(config, filters, snapshot_date)
+    logger.info(f"Reading players from {players_key}.")
     snapshot = read_json_from_s3(bucket, players_key)
     player_ids = sorted(
         {item["player"]["id"] for item in snapshot["payload"]["response"]}

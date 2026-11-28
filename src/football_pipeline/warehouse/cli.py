@@ -4,7 +4,6 @@ from football_pipeline.core.config import load_env
 from football_pipeline.core.logger import setup_logger
 from football_pipeline.warehouse.clickhouse import (
     SNAPSHOT_DATASETS,
-    build_team_points,
     load_fixtures,
     load_match_details,
     load_player_snapshot,
@@ -14,7 +13,7 @@ from football_pipeline.warehouse.transform import build_player_staging, build_st
 
 @click.group()
 def cli() -> None:
-    """Loads raw data from S3 into ClickHouse and builds data marts."""
+    """Loads raw data from S3 into ClickHouse and builds staging."""
     setup_logger()
     load_env()
 
@@ -57,17 +56,10 @@ def load_player_snapshot_command(
 
 
 @cli.command("build-player-staging")
-def build_player_staging_command() -> None:
+@click.option("--profiles-only", is_flag=True, help="Builds only the player profiles.")
+def build_player_staging_command(profiles_only: bool) -> None:
     """Builds the dbt player staging models and tests them."""
-    build_player_staging()
-
-
-@cli.command("build-team-points")
-@click.option("--league-id", required=True, type=int)
-@click.option("--season", required=True, type=int)
-def build_team_points_command(league_id: int, season: int) -> None:
-    """Rebuilds the team points mart for one league and season."""
-    build_team_points(league_id, season)
+    build_player_staging(profiles_only)
 
 
 if __name__ == "__main__":

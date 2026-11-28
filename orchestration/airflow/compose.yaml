@@ -34,6 +34,8 @@ x-airflow-common: &airflow-common
     - ${AIRFLOW_PROJ_DIR:-.}/config:/opt/airflow/config
     - ${AIRFLOW_PROJ_DIR:-.}/plugins:/opt/airflow/plugins
     - /var/run/docker.sock:/var/run/docker.sock
+    # The DAG reads the tracked leagues from here. Outside /opt/airflow, as it is read-only.
+    - ${AIRFLOW_PROJ_DIR:-.}/../../configs:/opt/football/configs:ro
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
     postgres:
@@ -63,7 +65,10 @@ services:
       - |
         mkdir -v -p /opt/airflow/{logs,dags,plugins,config}
         chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/
-        /entrypoint airflow version
+        # One call: a second /entrypoint in the same container loses HOME.
+        /entrypoint bash -c "airflow version \
+          && airflow pools set api_football 1 'API requests share one rate limit' \
+          && airflow pools set warehouse 1 'dbt builds must not overlap'"
     environment:
       <<: *airflow-common-env
       _AIRFLOW_DB_MIGRATE: 'true'

@@ -38,6 +38,15 @@ players AS
         *,
         JSONExtractRaw(entry, 'statistics', 1) AS statistics,
         toUInt16(JSONExtractUInt(statistics, 'games', 'minutes')) AS minutes_played,
+        -- The starting elevens. The "substitute" flag of the player statistics is
+        -- wrong in many matches, so it is not used.
+        arrayFlatten(arrayMap(
+            lineup -> arrayMap(
+                starter -> JSONExtractUInt(starter, 'player', 'id'),
+                JSONExtractArrayRaw(lineup, 'startXI')
+            ),
+            JSONExtractArrayRaw(payload, 'lineups')
+        )) AS starter_ids,
         -- A match without any pass count has no player statistics at all.
         max(JSONExtract(statistics, 'passes', 'total', 'Nullable(UInt16)') IS NOT NULL)
             OVER (PARTITION BY fixture_id) AS has_statistics
@@ -59,7 +68,8 @@ SELECT
     JSONExtract(payload, 'goals', if(is_home, 'away', 'home'), 'Nullable(UInt8)') AS opponent_goals,
     toLowCardinality(JSONExtractString(statistics, 'games', 'position')) AS position,
     minutes_played,
-    minutes_played > 0 AND NOT JSONExtractBool(statistics, 'games', 'substitute') AS is_starter,
+    -- NULL for a match without lineups.
+    if(empty(starter_ids), NULL, has(starter_ids, player_id)) AS is_starter,
     JSONExtractBool(statistics, 'games', 'captain') AS is_captain,
     -- Sent as a string.
     toDecimal32OrNull(JSONExtractString(statistics, 'games', 'rating'), 2) AS rating,
@@ -98,3 +108,7 @@ SELECT
     ingested_at
 FROM players
 WHERE player_id != 0
+-- The source sometimes lists two people of one match under one ID. The ID belongs
+-- to the one who played, so the entry with the most minutes is kept.
+ORDER BY fixture_id, player_id, minutes_played DESC, team_id, player_name
+LIMIT 1 BY fixture_id, player_id
