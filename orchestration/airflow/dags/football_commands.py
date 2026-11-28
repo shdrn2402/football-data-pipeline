@@ -122,7 +122,6 @@ def build_fact_commands(
     commands = {
         "extract_fixtures": extract("fixtures"),
         "extract_match_details": extract("match_details", as_of),
-        "extract_sidelined": extract("sidelined"),
         "extract_injuries": extract("injuries"),
         "load_fixtures": per_league(
             f"{WAREHOUSE} load-fixtures {{target}} --snapshot-date {snapshot}"
@@ -131,11 +130,11 @@ def build_fact_commands(
             f"{WAREHOUSE} build-staging {{target}} --snapshot-date {snapshot}"
         ),
         "load_match_details": [f"{WAREHOUSE} load-match-details"],
-        "build_player_staging": [f"{WAREHOUSE} build-player-staging"],
-    }
-    for dataset in ("sidelined", "injuries"):
-        commands[f"load_{dataset}"] = per_league(
-            f"{WAREHOUSE} load-player-snapshot --dataset {dataset} {{target}} "
+        "load_injuries": per_league(
+            f"{WAREHOUSE} load-player-snapshot --dataset injuries {{target}} "
             f"--snapshot-date {snapshot}"
-        )
+        ),
+        "build_player_staging": [f"{WAREHOUSE} build-player-staging"],
+        "build_mart": [f"{WAREHOUSE} build-mart"],
+    }
     return commands
