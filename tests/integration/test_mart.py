@@ -81,8 +81,8 @@ def insert_match(fixture_id, players, season=2023, day=1, bench=(), status="FT")
     )
 
 
-def insert_profile(player_id, born):
-    payload = {"player": {"id": player_id, "birth": {"date": born}}}
+def insert_profile(player_id, born, name=""):
+    payload = {"player": {"id": player_id, "name": name, "birth": {"date": born}}}
     clickhouse.execute(
         "INSERT INTO raw_players VALUES (88, 2023, {day:Date}, {id:UInt64}, "
         "toDateTime64({day:Date}, 3, 'UTC'), {payload:String})",
@@ -212,3 +212,71 @@ def test_suspensions_stay_unknown_without_injury_coverage(database):
     build()
 
     assert mart("suspension_matches_missed") == ["1", "0"]
+
+
+def insert_market_player(player_id, born, valuations, snapshot="2026-11-28"):
+    """The Transfermarkt record of a mart player, with valuations by date."""
+    clickhouse.execute(
+        "INSERT INTO raw_transfermarkt_players VALUES ({day:Date}, {id:UInt64}, "
+        "now(), {name:String}, {born:String}, '')",
+        {"day": snapshot, "id": player_id, "name": "John Smith", "born": born},
+    )
+    for day, value in valuations.items():
+        clickhouse.execute(
+            "INSERT INTO raw_transfermarkt_player_valuations VALUES "
+            "({snapshot:Date}, {id:UInt64}, {day:String}, now(), {value:String}, '')",
+            {"snapshot": snapshot, "id": player_id, "day": day, "value": str(value)},
+        )
+
+
+def market_values(valuations, **kwargs):
+    insert_profile(1, "2002-09-02", name="John Smith")
+    insert_match(1, [player(1, minutes=450)])
+    insert_market_player(1, "2002-09-02", valuations, **kwargs)
+    build()
+    return mart(
+        "market_value_eur, next_season_market_value_eur, value_delta_eur, "
+        "price_growth_pct"
+    )
+
+
+def test_values_are_the_latest_ones_at_the_cut_offs(database):
+    # 2023/24 ends on 2024-06-30; a later value would leak the future.
+    values = market_values(
+        {
+            "2023-12-01": 100,
+            "2024-06-30": 200,
+            "2024-07-01": 900,
+            "2025-06-01": 300,
+            "2025-07-01": 800,
+        }
+    )
+
+    assert values == ["200\t300\t100\t50"]
+
+
+def test_an_old_value_is_not_used(database):
+    # 366 days before the first cut-off.
+    assert market_values({"2023-06-30": 100, "2025-06-01": 300}) == [
+        "\\N\t300\t\\N\t\\N"
+    ]
+
+
+def test_the_next_value_must_be_newer_than_the_first_cut_off(database):
+    assert market_values({"2024-06-30": 100}) == ["100\t\\N\t\\N\t\\N"]
+
+
+def test_a_cut_off_after_the_dataset_has_no_value(database):
+    values = market_values(
+        {"2024-06-01": 100, "2025-06-01": 300}, snapshot="2025-06-15"
+    )
+
+    assert values == ["100\t\\N\t\\N\t\\N"]
+
+
+def test_a_player_without_a_match_has_no_values(database):
+    insert_match(1, [player(1, minutes=450)])
+
+    build()
+
+    assert mart("isNull(market_value_eur), isNull(price_growth_pct)") == ["1\t1"]

@@ -105,7 +105,13 @@ def build_transfermarkt_staging() -> None:
 
 
 def build_mart() -> None:
-    """Rebuilds the scouting mart from staging, which must be built already."""
+    """Rebuilds the scouting mart from staging, which must be built already.
+
+    Market value staging is rebuilt with it, so players who got a profile since
+    are matched. Without a loaded dataset it is empty and the values are NULL.
+    """
+    run_sql_file("create_tables.sql")
     build_models(
-        ("position_weights", "dm_scouting_efficiency"), indirect_selection="cautious"
+        ("position_weights", *TRANSFERMARKT_MODELS, "dm_scouting_efficiency"),
+        indirect_selection="cautious",
     )
