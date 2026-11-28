@@ -17,7 +17,7 @@ Player statistics are the core. Match results are secondary context. Screening a
 
 | Layer | Grain | Content |
 |---|---|---|
-| Staging | player and match | All match statistics with club and league (`stg_player_matches`, with split IDs resolved in `stg_player_matches_resolved`). Profiles, absence periods and injuries are separate staging tables |
+| Staging | player and match | All match statistics with club and league (`stg_player_matches`, with split IDs resolved in `stg_player_matches_resolved`). Profiles, absence periods and injuries are separate staging tables. Team statistics, with expected goals, are in `stg_team_matches` (one row per team and match) |
 | `dm_scouting_efficiency` | `(player_id, season)` | One row per player and season for screening |
 
 Staging and the mart are dbt models on ClickHouse; loading raw data from S3 is done in Python.
@@ -258,6 +258,8 @@ Checked on 2026-11-27 on the free plan, mostly on small samples.
 | Players without an ID | 120 entries in 85 matches of 2026, 27 of them with minutes. They are left out of staging |
 | `/sidelined` coverage on full seasons 2023 | Of the injury absences in `/injuries`, covered: 71.3% in EFL Championship (3338 absences) and 91.4% in Eredivisie (559). Without periods that lack an end date: 67.6% and 82.2%. The earlier 161 of 171 came from often injured players |
 | `/sidelined` is not usable for the ongoing season | Coverage of 2026: 18.0% and 27.3%, all of it from periods without an end date; with closed periods 0%. Only 40 periods start in 2026, against 2537 in 2025 |
+| Team `expected_goals` starts in 2023 | In the tracked leagues no team match of 2022 has it; 98% to 99.8% of those of 2023 to 2026 do (2026-11-28) |
+| Player goals and the score differ by own goals | In 436 of 9936 team matches with expected goals, of which own goals in the events explain 423 |
 | One footballer under two IDs | Lineups and statistics of a match can disagree on the ID. The rule above with the reviewed pairs cut the team matches without 11 starters from 993 to 95 and the minutes of players without a profile by about two thirds (2015-2026, 2026-11-28) |
 | A shared birth date does not prove one person | The rule linked the profiles of Lynnt and Sem Audoor, born the same day. A reviewed pair corrects it |
 

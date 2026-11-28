@@ -326,6 +326,7 @@ Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for
 | `stg_match_listings` | player listed in the lineups or the statistics of a match | changed matches only (`delete_insert`) |
 | `stg_player_id_corrections` | match where one footballer has two IDs | fully |
 | `stg_player_matches_resolved` | player and match, split IDs resolved | view |
+| `stg_team_matches` | team and match: team statistics, with expected goals from 2023 | changed matches only (`delete_insert`) |
 | `stg_players` | player (latest profile) | fully |
 | `stg_sidelined_players` | player whose absences were requested | fully |
 | `stg_sidelined_periods` | absence period | fully |
