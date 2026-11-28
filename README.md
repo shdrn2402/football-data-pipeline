@@ -4,10 +4,10 @@
 [![Package Manager: uv](https://img.shields.io/badge/package--manager-uv-brightgreen)](https://docs.astral.sh/uv/)
 [![IaC: Terraform](https://img.shields.io/badge/IaC-Terraform-purple)](https://www.terraform.io/)
 [![Cloud: AWS S3](https://img.shields.io/badge/Cloud-AWS%20S3-orange)](https://aws.amazon.com/s3/)
-[![Orchestrator: Airflow & Kestra](https://img.shields.io/badge/Orchestrator-Airflow%20%7C%20Kestra-blueviolet)]()
+[![Orchestrator: Airflow](https://img.shields.io/badge/Orchestrator-Airflow-blueviolet)]()
 [![Project Status: In Progress](https://img.shields.io/badge/Status-In%20Progress-yellow)](#)
 
-An end-to-end Data Engineering ELT pipeline designed to extract football sports statistics from API-Sports, store raw JSON payloads into an AWS S3 Data Lake, and automate batch execution workflows with Apache Airflow or Kestra.
+An end-to-end Data Engineering ELT pipeline designed to extract football sports statistics from API-Sports, store raw JSON payloads into an AWS S3 Data Lake, and automate batch execution workflows with Apache Airflow.
 
 >💡 Project Background:
 >This project is inspired by the DataTalks.Club Data Engineering Zoomcamp, but completely re-engineered around a live external sports domain instead of the default NYC Taxi dataset.
@@ -23,8 +23,7 @@ flowchart TD
     end
 
     subgraph Orchestration ["Orchestration Layer"]
-        Airflow[Apache Airflow] -->|Daily Incremental DAG| IngestApp[Containerized Python CLI]
-        Kestra[Kestra Orchestrator] -->|Triggers Manual Job| IngestApp
+        Airflow[Apache Airflow] -->|Weekly dimensions, daily facts| IngestApp[Containerized Python CLI]
     end
 
     subgraph DataFlow ["Data Ingestion Flow"]
@@ -49,8 +48,8 @@ flowchart TD
 
 * **Infrastructure as Code (IaC):** AWS S3 landing bucket and scoped IAM ingestion policies managed via **Terraform** (AWS provider ~> 6.0) with remote state in S3 and native S3 state locking. Both buckets are versioned and cannot be destroyed while they hold objects.
 * **Resilient Ingestion Engine (`src/`):** Parameterized CLI built with `click` and `requests`. Features automated pagination, rate-limit sleep windows, dynamic S3 folder partitioning from per-endpoint templates (e.g. `league_id / season / date`), and structured logging.
-* **Orchestration Layer:** **Apache Airflow 3.3.2** and **Kestra 2.0** available as alternative Docker Compose stacks, each backed by its own PostgreSQL 18 metadata database for task execution.
-* **Local Data Warehouse:** **ClickHouse 26.8 LTS** included in each orchestration stack, with persistent volumes and a health check. The Airflow DAGs `football_dimensions` and `football_facts` load players, matches, absences and injuries of the tracked leagues into raw tables and build staging with **dbt**.
+* **Orchestration Layer:** **Apache Airflow 3.3.2** in a Docker Compose stack with a PostgreSQL 18 metadata database; every task runs the project image.
+* **Local Data Warehouse:** **ClickHouse 26.8 LTS** included in the stack, with persistent volumes and a health check. The Airflow DAGs `football_dimensions` and `football_facts` load players, matches, absences and injuries of the tracked leagues into raw tables and build staging with **dbt**.
 * **Secure & Fast Containerization:** Lightweight Docker images leveraging Astral `uv` for sub-second dependency resolution, running under an unprivileged user (`ingest_user`) for container security.
 
 ---
@@ -61,8 +60,7 @@ flowchart TD
 football-data-pipeline/
 ├── configs/                  # Pipeline configs and API endpoint definitions
 ├── orchestration/            
-│   ├── airflow/              # Apache Airflow compose.yaml and DAGs
-│   └── kestra/               # Kestra compose.yaml and Flows
+│   └── airflow/              # Apache Airflow compose.yaml and DAGs
 ├── src/                      # Clean Architecture source code
 │   └── football_pipeline/
 │       ├── cli.py            # CLI entrypoint
@@ -89,7 +87,7 @@ football-data-pipeline/
 | **CLI Framework** | `click` |
 | **Cloud Storage** | AWS S3 |
 | **Infrastructure as Code** | Terraform (AWS Provider ~> 6.0) |
-| **Orchestration** | Apache Airflow 3.3.2, Kestra 2.0, PostgreSQL 18 |
+| **Orchestration** | Apache Airflow 3.3.2, PostgreSQL 18 |
 | **Data Warehouse** | ClickHouse 26.8 LTS |
 | **Transformations** | dbt Core 1.12 with `dbt-clickhouse` |
 | **Containerization** | Docker, Docker Compose |
@@ -121,15 +119,18 @@ aws s3api copy-object --bucket <bucket> --key <key> --copy-source "<bucket>/<key
 ```
 
 ### 2. Configure Environment Variables
-Create a .env file in the project root based on your credentials:
+Copy the template to `.env` in the project root and fill in your credentials. Airflow and local runs read the same file:
+```bash
+cp env.example .env
+```
 
 ```.env
 # Ingestion API Configuration
-FLOW_API_FOOTBALL_KEY=your_football_api_key
+API_FOOTBALL_KEY=your_football_api_key
 
 # AWS Configuration & Credentials
-FLOW_AWS_ACCESS_KEY_ID=your_aws_access_key_id
-FLOW_AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+AWS_ACCESS_KEY_ID=your_aws_access_key_id
+AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
 AWS_DEFAULT_REGION=eu-central-1
 AWS_S3_LANDING_BUCKET_NAME=football-data-pipeline-landing-zone-dev
 
@@ -145,21 +146,16 @@ FERNET_KEY=your_fernet_key_here
 AIRFLOW__API_AUTH__JWT_SECRET=your_generated_jwt_secret_here
 AIRFLOW__API_AUTH__JWT_ISSUER=football-data-pipeline
 
-# Kestra Credentials
-KESTRA_POSTGRES_USER=kestra
-KESTRA_POSTGRES_PASSWORD=kestra_password
-KESTRA_POSTGRES_DB=kestra
-KESTRA_USER=admin@example.com
-KESTRA_PASSWORD=admin_password
-
-# ClickHouse Credentials
+# ClickHouse Credentials (host and port are used by local runs)
+CLICKHOUSE_HOST=localhost
+CLICKHOUSE_PORT=8123
 CLICKHOUSE_USER=clickhouse
 CLICKHOUSE_PASSWORD=your_clickhouse_db_password
 CLICKHOUSE_DB=clickhouse
 ```
 
 ### 3. Build the Ingestion Image
-The manual Docker run, Airflow DAG, and Kestra flow all use this image:
+The manual Docker run and the Airflow DAGs use this image:
 ```bash
 docker build -t football-pipeline:latest .
 ```
@@ -170,30 +166,18 @@ Launch Airflow:
 docker compose --env-file .env -f orchestration/airflow/compose.yaml up -d
 ```
 
-Or Kestra:
-```bash
-docker compose --env-file .env -f orchestration/kestra/compose.yaml up -d
-```
-
-Run one stack at a time: both publish ports `8080`, `8123`, and `9000`. Each stack has its own ClickHouse instance and volumes, so data is not shared between them.
+Variables exported in your shell take precedence over `.env` here, so unset your own `AWS_*` variables before launching, or Airflow receives them instead of the data loader keys.
 
 | Service | Address |
 | :--- | :--- |
-| Airflow or Kestra Web UI | `http://localhost:8080` |
+| Airflow Web UI | `http://localhost:8080` |
 | ClickHouse health check | `http://localhost:8123/ping` |
 | ClickHouse SQL UI | `http://localhost:8123/play` |
 | ClickHouse native TCP | `localhost:9000` |
 
 ### 5. Run the CLIs Manually
-The root `.env` holds `FLOW_`-prefixed secrets for the orchestrators, while the code reads unprefixed names. For local runs, create a separate file from the template and fill it in:
+Both CLIs load `.env` from the project root, or the file named by `PIPELINE_ENV_PATH`. Variables already set in the environment take precedence.
 ```bash
-cp env.local.example .env.local
-```
-
-Both CLIs load the file named by `PIPELINE_ENV_PATH` (default: `.env`). Variables already set in the environment take precedence.
-```bash
-export PIPELINE_ENV_PATH=.env.local
-
 uv run football-pipeline --endpoint leagues --league-id 39
 uv run football-pipeline --endpoint fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08
 
@@ -217,7 +201,7 @@ uv run football-pipeline --endpoint sidelined --league-id 88 --season 2023 --tea
 
 Or run the ingestion inside the Docker container:
 ```bash
-docker run --rm --env-file .env.local football-pipeline:latest football-pipeline --endpoint leagues --league-id 39
+docker run --rm --env-file .env football-pipeline:latest football-pipeline --endpoint leagues --league-id 39
 ```
 
 ### 6. Run the DAGs
@@ -258,8 +242,6 @@ FROM clickhouse.stg_player_matches
 GROUP BY league_id, season
 ORDER BY season, league_id;
 ```
-
-Airflow is the main orchestrator. These DAGs exist only there; Kestra holds just an initial flow that extracts leagues and teams, whose data the pipeline does not use.
 
 ### Runs and loaded data
 Captured on 2026-11-28; times in Airflow are shown as UTC+2.
@@ -362,8 +344,7 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 - [x] Cloud infrastructure as code with Terraform (S3, IAM, S3 remote state with locking)
 - [x] Ingestion CLI engine with rate-limiting, pagination, and S3 partitioning
 - [x] Secure Docker container build with Astral uv and non-root user execution
-- [x] Orchestration deployment via Docker Compose (Apache Airflow 3 & Kestra 2.0)
-- [x] Bootstrap flow for dimension tables extraction (Leagues, Teams; Kestra)
+- [x] Orchestration deployment via Docker Compose (Apache Airflow 3)
 - [x] Scheduled ingestion in Airflow: weekly player profiles, daily incremental matches and absences
 - [x] Local ClickHouse deployment via Docker Compose
 - [x] Batch loading from S3 into ClickHouse (fixtures, Airflow)
