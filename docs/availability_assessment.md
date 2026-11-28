@@ -30,7 +30,8 @@ All pass: availability stays in the index. Complete but not comparable: informat
 - An injury absence is a `Missing Fixture` row of a finished match whose reason is not one of: `Inactive`, `Red Card`, `Yellow Cards`, `Suspended`, `Red card Suspended`, `International duty`, `National selection`, `Doping`, `Loan agreement`, `Personal Reasons`, `Coach's decision`, `Rest`, `Off the roster`, `Transfer negotiations`, `ineligible`, `Quarantine` or empty. Vague fitness reasons such as `Lacking Match Fitness` count as injuries.
 - `/sidelined` is judged on players that were asked about. A period without an end date is counted three ways: not at all (closed), until the end of the season it started in, or until the end of the season of the match (the most generous).
 - A player belongs to a club squad between the first and the last match of the season that lists them.
-- The precision and `/injuries` measurements take the squad from the player statistics alone; the completeness of the squad also counts the lineups.
+- The squad of a match is everyone in the lineups or in the player statistics, and the matches counted are those with lineups.
+- Corrected on 2026-11-28: the precision and `/injuries` measurements first took the squad from the player statistics alone. In 2015 to 2019 these lack most substitutes (see 4.4), so bench players counted as absent. The numbers below use both. The precision seasons start in 2021 and moved by less than a point; the decision is unchanged.
 - Periods of the league seasons with `/injuries` rows differ: in 2020 only April and May, in the Belgian Pro League 2021 three days, in Liga Portugal and the Belgian Pro League 2025 the first weeks.
 
 ## 4. Results
@@ -105,43 +106,42 @@ How much of a squad absence is an injury, in league seasons where `/injuries` co
 
 | Season | League | Squad absences | Injury % | Other listed reason % | Not listed % |
 |---|---|---|---|---|---|
-| 2021 | EFL Championship | 5998 | 22.5 | 2 | 68.7 |
-| 2021 | Eredivisie | 2379 | 18 | 4.4 | 67.4 |
-| 2022 | EFL Championship | 5840 | 23.8 | 1.7 | 67.6 |
-| 2022 | Eredivisie | 2174 | 22.4 | 4.3 | 59.9 |
-| 2023 | EFL Championship | 5070 | 32.8 | 2.4 | 62.7 |
-| 2023 | Eredivisie | 2376 | 12.4 | 5.2 | 64.9 |
-| 2024 | EFL Championship | 5731 | 32.4 | 2.9 | 59.7 |
+| 2021 | EFL Championship | 6049 | 22.3 | 2 | 69 |
+| 2021 | Eredivisie | 2375 | 18.1 | 4.4 | 67.4 |
+| 2022 | EFL Championship | 5928 | 23.4 | 1.7 | 68.1 |
+| 2022 | Eredivisie | 2182 | 22.4 | 4.3 | 60 |
+| 2023 | EFL Championship | 5073 | 32.7 | 2.4 | 62.8 |
+| 2023 | Eredivisie | 2385 | 12.4 | 5.2 | 65.1 |
+| 2024 | EFL Championship | 5801 | 32.1 | 2.9 | 60.1 |
 | 2024 | Eredivisie | 2333 | 19.7 | 6 | 63.6 |
-| 2025 | EFL Championship | 5734 | 32.4 | 8.4 | 53.7 |
-| 2025 | Eredivisie | 2539 | 21.9 | 12.5 | 58.4 |
-| 2026 | EFL Championship | 1120 | 32.7 | 9.3 | 56 |
-| 2026 | Eredivisie | 457 | 32.8 | 11.6 | 55.6 |
+| 2025 | EFL Championship | 5817 | 32.1 | 8.4 | 54 |
+| 2025 | Eredivisie | 2554 | 21.8 | 12.5 | 58.6 |
+| 2026 | EFL Championship | 1128 | 32.7 | 9.3 | 55.9 |
+| 2026 | Eredivisie | 455 | 33 | 11.6 | 55.4 |
 
 ### 4.3 `/injuries`
 
 | Season | League | Known absences | In /injuries % |
 |---|---|---|---|
-| 2015 | EFL Championship | 1 | 0 |
-| 2015 | Eredivisie | 705 | 0 |
-| 2016 | EFL Championship | 7 | 0 |
-| 2016 | Eredivisie | 665 | 0 |
-| 2016 | Liga Portugal | 31 | 0 |
-| 2017 | EFL Championship | 78 | 0 |
-| 2017 | Eredivisie | 624 | 0 |
-| 2017 | Liga Portugal | 53 | 0 |
-| 2018 | EFL Championship | 98 | 0 |
-| 2018 | Eredivisie | 602 | 0 |
-| 2018 | Liga Portugal | 132 | 0 |
-| 2019 | EFL Championship | 155 | 0 |
-| 2019 | Eredivisie | 324 | 0 |
-| 2019 | Liga Portugal | 102 | 0 |
+| 2015 | Eredivisie | 825 | 0 |
+| 2016 | EFL Championship | 8 | 0 |
+| 2016 | Eredivisie | 800 | 0 |
+| 2016 | Liga Portugal | 30 | 0 |
+| 2017 | EFL Championship | 81 | 0 |
+| 2017 | Eredivisie | 714 | 0 |
+| 2017 | Liga Portugal | 51 | 0 |
+| 2018 | EFL Championship | 143 | 0 |
+| 2018 | Eredivisie | 796 | 0 |
+| 2018 | Liga Portugal | 145 | 0 |
+| 2019 | EFL Championship | 157 | 0 |
+| 2019 | Eredivisie | 449 | 0 |
+| 2019 | Liga Portugal | 119 | 0 |
 | 2020 | EFL Championship | 213 | 9.4 |
 | 2020 | Eredivisie | 989 | 6.7 |
 | 2020 | Liga Portugal | 65 | 6.2 |
-| 2020 | Belgian Pro League | 23 | 30.4 |
+| 2020 | Belgian Pro League | 268 | 3 |
 | 2021 | EFL Championship | 158 | 63.3 |
-| 2021 | Eredivisie | 876 | 67.4 |
+| 2021 | Eredivisie | 875 | 67.4 |
 | 2021 | Liga Portugal | 111 | 0 |
 | 2021 | Belgian Pro League | 231 | 1.7 |
 | 2022 | EFL Championship | 133 | 74.4 |
@@ -149,25 +149,44 @@ How much of a squad absence is an injury, in league seasons where `/injuries` co
 | 2022 | Liga Portugal | 168 | 0 |
 | 2022 | Belgian Pro League | 138 | 0 |
 | 2023 | EFL Championship | 1842 | 72.8 |
-| 2023 | Eredivisie | 1106 | 59.8 |
+| 2023 | Eredivisie | 1111 | 59.5 |
 | 2023 | Liga Portugal | 121 | 0 |
-| 2023 | Belgian Pro League | 989 | 0 |
-| 2024 | EFL Championship | 2870 | 69.4 |
+| 2023 | Belgian Pro League | 994 | 0 |
+| 2024 | EFL Championship | 2879 | 69.3 |
 | 2024 | Eredivisie | 1097 | 63.5 |
 | 2024 | Liga Portugal | 265 | 0 |
 | 2024 | Belgian Pro League | 1155 | 0 |
 | 2025 | EFL Championship | 27 | 33.3 |
 | 2025 | Eredivisie | 32 | 37.5 |
-| 2025 | Belgian Pro League | 53 | 20.8 |
+| 2025 | Belgian Pro League | 52 | 21.2 |
 
 Pooled by league (seasons without any known absence are left out):
 
 | League | Known absences | In /injuries % |
 |---|---|---|
-| EFL Championship | 5582 | 63.8 |
-| Eredivisie | 7895 | 34.5 |
-| Liga Portugal | 1048 | 0.4 |
-| Belgian Pro League | 2589 | 0.8 |
+| EFL Championship | 5641 | 63.2 |
+| Eredivisie | 8563 | 31.8 |
+| Liga Portugal | 1075 | 0.4 |
+| Belgian Pro League | 2838 | 0.8 |
+
+### 4.4 Substitutes missing from the player statistics
+
+Matches with player statistics only.
+
+| Season | Substitutes in lineups | Not in statistics % |
+|---|---|---|
+| 2015 | 14477 | 60.9 |
+| 2016 | 17864 | 62.9 |
+| 2017 | 17729 | 63.1 |
+| 2018 | 17872 | 63.3 |
+| 2019 | 17295 | 61.8 |
+| 2020 | 22676 | 0.5 |
+| 2021 | 24718 | 0.4 |
+| 2022 | 24851 | 0.3 |
+| 2023 | 27223 | 0.2 |
+| 2024 | 28251 | 0.4 |
+| 2025 | 28189 | 1 |
+| 2026 | 10628 | 2 |
 
 ## 5. Reading the results
 
@@ -190,8 +209,8 @@ Decided on 2026-11-28.
 
 **Squad presence is added as an informational field.** `matches_out_of_squad` is stored next to `squad_matches`, the number of matches it is counted over. It enters neither the index nor the percentiles.
 
-- `squad_matches`: matches of the club with player statistics, from the first to the last match of the season whose statistics list the player, summed over clubs.
-- `matches_out_of_squad`: those of them whose statistics do not list the player.
+- `squad_matches`: matches of the club with lineups, from the first to the last match of the season that lists the player in the lineups or the player statistics, summed over clubs.
+- `matches_out_of_squad`: those of them that list the player in neither.
 - Both are `NULL` for a player listed in a single match of a season.
 
 How this follows the criteria:
@@ -283,15 +302,39 @@ ORDER BY season, league_id;
 
 ```sql
 WITH 
+lineup AS
+(
+    SELECT league_id, season, toUInt32(JSONExtractUInt(side, 'team', 'id')) AS team_id,
+        JSONExtractUInt(entry, 'player', 'id') AS player_id, fixture_id, match_at
+    FROM
+    (
+        SELECT league_id, season, fixture_id, match_at, side,
+            arrayJoin(arrayConcat(JSONExtractArrayRaw(side, 'startXI'), JSONExtractArrayRaw(side, 'substitutes'))) AS entry
+        FROM
+        (
+            SELECT league_id, season, fixture_id,
+                CAST(parseDateTimeBestEffort(JSONExtractString(payload, 'fixture', 'date'), 'UTC'), 'DateTime(\'UTC\')') AS match_at,
+                arrayJoin(JSONExtractArrayRaw(payload, 'lineups')) AS side
+            FROM raw_match_details FINAL
+        )
+    )
+),
+-- The squad of a match: everyone in the lineups or in the player statistics.
+listed AS
+(
+    SELECT league_id, season, team_id, player_id, fixture_id, match_at FROM lineup WHERE player_id != 0
+    UNION DISTINCT
+    SELECT league_id, season, team_id, player_id, fixture_id, match_at FROM stg_player_matches
+),
 membership AS
 (
     SELECT league_id, season, team_id, player_id, min(match_at) AS first_at, max(match_at) AS last_at
-    FROM stg_player_matches
+    FROM listed
     GROUP BY league_id, season, team_id, player_id
 ),
 team_matches AS
 (
-    SELECT DISTINCT league_id, season, team_id, fixture_id, match_at FROM stg_player_matches
+    SELECT DISTINCT league_id, season, team_id, fixture_id, match_at FROM lineup
 ),
 absent AS
 (
@@ -300,7 +343,7 @@ absent AS
     FROM membership AS m
     INNER JOIN team_matches AS t USING (league_id, season, team_id)
     WHERE t.match_at > m.first_at AND t.match_at < m.last_at AND t.match_at < '2026-11-28'
-      AND (t.fixture_id, m.player_id) NOT IN (SELECT fixture_id, player_id FROM stg_player_matches)
+      AND (t.fixture_id, m.player_id) NOT IN (SELECT fixture_id, player_id FROM listed)
 )
 ,
 covered AS
@@ -329,15 +372,39 @@ ORDER BY season, league_id;
 
 ```sql
 WITH 
+lineup AS
+(
+    SELECT league_id, season, toUInt32(JSONExtractUInt(side, 'team', 'id')) AS team_id,
+        JSONExtractUInt(entry, 'player', 'id') AS player_id, fixture_id, match_at
+    FROM
+    (
+        SELECT league_id, season, fixture_id, match_at, side,
+            arrayJoin(arrayConcat(JSONExtractArrayRaw(side, 'startXI'), JSONExtractArrayRaw(side, 'substitutes'))) AS entry
+        FROM
+        (
+            SELECT league_id, season, fixture_id,
+                CAST(parseDateTimeBestEffort(JSONExtractString(payload, 'fixture', 'date'), 'UTC'), 'DateTime(\'UTC\')') AS match_at,
+                arrayJoin(JSONExtractArrayRaw(payload, 'lineups')) AS side
+            FROM raw_match_details FINAL
+        )
+    )
+),
+-- The squad of a match: everyone in the lineups or in the player statistics.
+listed AS
+(
+    SELECT league_id, season, team_id, player_id, fixture_id, match_at FROM lineup WHERE player_id != 0
+    UNION DISTINCT
+    SELECT league_id, season, team_id, player_id, fixture_id, match_at FROM stg_player_matches
+),
 membership AS
 (
     SELECT league_id, season, team_id, player_id, min(match_at) AS first_at, max(match_at) AS last_at
-    FROM stg_player_matches
+    FROM listed
     GROUP BY league_id, season, team_id, player_id
 ),
 team_matches AS
 (
-    SELECT DISTINCT league_id, season, team_id, fixture_id, match_at FROM stg_player_matches
+    SELECT DISTINCT league_id, season, team_id, fixture_id, match_at FROM lineup
 ),
 absent AS
 (
@@ -346,7 +413,7 @@ absent AS
     FROM membership AS m
     INNER JOIN team_matches AS t USING (league_id, season, team_id)
     WHERE t.match_at > m.first_at AND t.match_at < m.last_at AND t.match_at < '2026-11-28'
-      AND (t.fixture_id, m.player_id) NOT IN (SELECT fixture_id, player_id FROM stg_player_matches)
+      AND (t.fixture_id, m.player_id) NOT IN (SELECT fixture_id, player_id FROM listed)
 )
 ,
 periods AS
@@ -455,15 +522,39 @@ SELECT league_id, sum(absences),
 FROM
 (
     WITH 
+    lineup AS
+    (
+        SELECT league_id, season, toUInt32(JSONExtractUInt(side, 'team', 'id')) AS team_id,
+            JSONExtractUInt(entry, 'player', 'id') AS player_id, fixture_id, match_at
+        FROM
+        (
+            SELECT league_id, season, fixture_id, match_at, side,
+                arrayJoin(arrayConcat(JSONExtractArrayRaw(side, 'startXI'), JSONExtractArrayRaw(side, 'substitutes'))) AS entry
+            FROM
+            (
+                SELECT league_id, season, fixture_id,
+                    CAST(parseDateTimeBestEffort(JSONExtractString(payload, 'fixture', 'date'), 'UTC'), 'DateTime(\'UTC\')') AS match_at,
+                    arrayJoin(JSONExtractArrayRaw(payload, 'lineups')) AS side
+                FROM raw_match_details FINAL
+            )
+        )
+    ),
+    -- The squad of a match: everyone in the lineups or in the player statistics.
+    listed AS
+    (
+        SELECT league_id, season, team_id, player_id, fixture_id, match_at FROM lineup WHERE player_id != 0
+        UNION DISTINCT
+        SELECT league_id, season, team_id, player_id, fixture_id, match_at FROM stg_player_matches
+    ),
     membership AS
     (
         SELECT league_id, season, team_id, player_id, min(match_at) AS first_at, max(match_at) AS last_at
-        FROM stg_player_matches
+        FROM listed
         GROUP BY league_id, season, team_id, player_id
     ),
     team_matches AS
     (
-        SELECT DISTINCT league_id, season, team_id, fixture_id, match_at FROM stg_player_matches
+        SELECT DISTINCT league_id, season, team_id, fixture_id, match_at FROM lineup
     ),
     absent AS
     (
@@ -472,7 +563,7 @@ FROM
         FROM membership AS m
         INNER JOIN team_matches AS t USING (league_id, season, team_id)
         WHERE t.match_at > m.first_at AND t.match_at < m.last_at AND t.match_at < '2026-11-28'
-          AND (t.fixture_id, m.player_id) NOT IN (SELECT fixture_id, player_id FROM stg_player_matches)
+          AND (t.fixture_id, m.player_id) NOT IN (SELECT fixture_id, player_id FROM listed)
     )
     ,
     periods AS
@@ -510,4 +601,27 @@ WHERE type = 'Missing Fixture' AND reason NOT IN ('Inactive','Red Card','Yellow 
   AND match_at < '2026-11-28' AND fixture_id IN (SELECT fixture_id FROM stg_player_matches) AND season = 2025
 GROUP BY season, league_id
 ORDER BY league_id;
+```
+
+### Substitutes missing from the player statistics
+
+```sql
+SELECT season, count() AS substitutes,
+    round(100 * countIf((fixture_id, player_id) NOT IN (SELECT fixture_id, player_id FROM stg_player_matches)) / count(), 1) AS not_in_statistics_pct
+FROM
+(
+    SELECT season, fixture_id, JSONExtractUInt(entry, 'player', 'id') AS player_id
+    FROM
+    (
+        SELECT season, fixture_id, arrayJoin(JSONExtractArrayRaw(side, 'substitutes')) AS entry
+        FROM
+        (
+            SELECT season, fixture_id, arrayJoin(JSONExtractArrayRaw(payload, 'lineups')) AS side
+            FROM raw_match_details FINAL
+        )
+    )
+)
+WHERE fixture_id IN (SELECT fixture_id FROM stg_player_matches)
+GROUP BY season
+ORDER BY season;
 ```
