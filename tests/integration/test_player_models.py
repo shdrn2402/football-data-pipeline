@@ -8,15 +8,26 @@ from football_pipeline.warehouse import clickhouse
 from football_pipeline.warehouse.transform import build_player_staging
 
 
-def player(player_id, minutes=90, substitute=False, **statistics):
-    games = {"minutes": minutes, "substitute": substitute, "rating": "7.5"}
+def player(player_id, minutes=90, substitute=False, number=0, name="", **statistics):
+    games = {
+        "minutes": minutes,
+        "substitute": substitute,
+        "rating": "7.5",
+        "number": number,
+    }
     return {
-        "player": {"id": player_id, "name": f"Player {player_id}"},
+        "player": {"id": player_id, "name": name or f"Player {player_id}"},
         "statistics": [{"games": games, "cards": {"yellow": 0}, **statistics}],
     }
 
 
-def insert_match(version, players, fixture_id=1, team_id=33, starters=()):
+def listed(player_id, number, name):
+    return {"player": {"id": player_id, "number": number, "name": name}}
+
+
+def insert_match(
+    version, players, fixture_id=1, team_id=33, starters=(), lineup=None, bench=()
+):
     """Inserts one version of a match; a higher version is a later download."""
     payload = {
         "fixture": {
@@ -27,7 +38,13 @@ def insert_match(version, players, fixture_id=1, team_id=33, starters=()):
         "teams": {"home": {"id": team_id}, "away": {"id": 50}},
         "goals": {"home": 2, "away": 1},
         "players": [{"team": {"id": team_id, "name": "Home"}, "players": players}],
-        "lineups": [{"startXI": [{"player": {"id": i}} for i in starters]}],
+        "lineups": [
+            {
+                "team": {"id": team_id},
+                "startXI": lineup or [{"player": {"id": i}} for i in starters],
+                "substitutes": list(bench),
+            }
+        ],
     }
     clickhouse.execute(
         "INSERT INTO raw_match_details VALUES (88, 2023, {id:UInt64}, "
@@ -193,3 +210,136 @@ def test_profiles_can_be_built_before_any_match_is_loaded(database):
     tables = query("SHOW TABLES")
     assert "stg_players" in tables
     assert "stg_player_matches" not in tables
+
+
+def insert_profile(player_id, born="2000-01-01"):
+    payload = {"player": {"id": player_id, "birth": {"date": born}}}
+    clickhouse.execute(
+        "INSERT INTO raw_players VALUES (88, 2023, '2026-11-01', {id:UInt64}, "
+        "toDateTime64('2026-11-01', 3, 'UTC'), {payload:String})",
+        {"id": player_id, "payload": json.dumps(payload)},
+    )
+
+
+def insert_split_match(fixture_id=1, lineup_name="D. Ward", name="Danny Ward"):
+    """A starter listed as 10 in the lineup and as 20 in the statistics."""
+    insert_match(
+        1,
+        [player(20, number=1, name=name)],
+        fixture_id=fixture_id,
+        lineup=[listed(10, 1, lineup_name)],
+    )
+
+
+def resolved():
+    return query(
+        "SELECT source_player_id, player_id, is_starter, id_correction "
+        "FROM stg_player_matches_resolved ORDER BY fixture_id, source_player_id"
+    )
+
+
+# The rule column is empty, and the trailing tab is stripped from the answer.
+UNCHANGED = ["20\t20\t0"]
+
+
+@pytest.mark.parametrize(
+    ("profiles", "expected"),
+    [
+        # One profile: its ID stands for both.
+        ({10: "2000-01-01"}, ["20\t10\t1\tone profile"]),
+        ({20: "2000-01-01"}, ["20\t20\t1\tone profile"]),
+        # Two profiles of one birth date: the ID with more matches stays.
+        ({10: "2000-01-01", 20: "2000-01-01"}, ["20\t20\t1\tsame birth date"]),
+        # Two different people, or nothing to tell by.
+        ({10: "1986-10-24", 20: "1997-12-27"}, UNCHANGED),
+        ({}, UNCHANGED),
+    ],
+)
+def test_split_ids_are_resolved_by_the_profiles(database, profiles, expected):
+    for player_id, born in profiles.items():
+        insert_profile(player_id, born)
+    insert_split_match()
+
+    build_player_staging()
+
+    assert resolved() == expected
+
+
+@pytest.mark.parametrize(
+    ("lineup_name", "name", "merged"),
+    [
+        ("M. Kovács", "Matyas Kovacs", True),
+        ("J. O&apos;Brien", "John OBrien", True),
+        ("A. Boukamir", "Mehdi Boukamir", True),
+        ("K. Kessler", "Kaine Kesler-Hayden", False),
+    ],
+)
+def test_split_ids_need_a_shared_surname(database, lineup_name, name, merged):
+    insert_profile(10)
+    insert_split_match(lineup_name=lineup_name, name=name)
+
+    build_player_staging()
+
+    assert (resolved() != UNCHANGED) is merged
+
+
+def test_ids_listed_side_by_side_are_never_merged(database):
+    insert_profile(10)
+    insert_split_match()
+    insert_match(
+        1, [player(10, number=1), player(20, number=2)], fixture_id=2, starters=()
+    )
+
+    build_player_staging()
+
+    assert query("SELECT count() FROM stg_player_id_corrections") == ["0"]
+
+
+def test_an_ambiguous_shirt_number_resolves_nothing(database):
+    insert_profile(10)
+    insert_match(
+        1,
+        [player(20, number=1, name="Danny Ward")],
+        lineup=[listed(10, 1, "D. Ward")],
+        bench=[listed(11, 1, "T. Ward")],
+    )
+
+    build_player_staging()
+
+    assert resolved() == UNCHANGED
+
+
+def test_a_match_without_a_split_is_left_alone(database):
+    insert_match(
+        1, [player(20, number=1)], lineup=[listed(20, 1, "Player 20")], starters=()
+    )
+
+    build_player_staging()
+
+    assert resolved() == ["20\t20\t1"]
+
+
+def test_of_two_profiles_the_id_with_more_matches_stays(database):
+    insert_profile(10)
+    insert_profile(20)
+    insert_split_match()
+    for fixture_id in (2, 3):
+        insert_match(1, [player(10, number=1)], fixture_id=fixture_id)
+
+    build_player_staging()
+
+    assert resolved()[0] == "20\t10\t1\tsame birth date"
+
+
+def test_a_reviewed_pair_overrides_the_birth_dates(database):
+    insert_profile(18737, "1986-10-24")
+    insert_profile(82015, "1997-12-27")
+    insert_match(
+        1,
+        [player(82015, number=1, name="John Ruddy")],
+        lineup=[listed(18737, 1, "J. Ruddy")],
+    )
+
+    build_player_staging()
+
+    assert resolved() == ["82015\t18737\t1\tmanual"]

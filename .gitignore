@@ -35,6 +35,7 @@ architecture-analysis/
 
 # Data & Logs
 *.csv
+!src/football_pipeline/warehouse/dbt/seeds/*.csv
 *.tsv
 *.parquet
 *.orc
