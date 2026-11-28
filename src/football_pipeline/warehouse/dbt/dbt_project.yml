@@ -5,6 +5,7 @@ profile: football
 model-paths: ["models"]
 test-paths: ["tests"]
 macro-paths: ["macros"]
+seed-paths: ["seeds"]
 
 flags:
   send_anonymous_usage_stats: false
@@ -13,3 +14,12 @@ models:
   football:
     staging:
       +materialized: incremental
+
+seeds:
+  football:
+    player_id_overrides:
+      +column_types:
+        lineup_id: UInt64
+        statistics_id: UInt64
+        player_id: UInt64
+        reason: String
