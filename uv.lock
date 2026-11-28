@@ -706,8 +706,6 @@ dependencies = [
     { name = "dbt-clickhouse" },
     { name = "dbt-core" },
     { name = "numpy" },
-    { name = "pandas" },
-    { name = "pyarrow" },
     { name = "pydantic" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
@@ -718,6 +716,8 @@ dependencies = [
 dev = [
     { name = "ipykernel" },
     { name = "notebook" },
+    { name = "pandas" },
+    { name = "pyarrow" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -729,8 +729,6 @@ requires-dist = [
     { name = "dbt-clickhouse", specifier = ">=1.10.4" },
     { name = "dbt-core", specifier = ">=1.12.7" },
     { name = "numpy", specifier = ">=2" },
-    { name = "pandas", specifier = ">=3.0.5" },
-    { name = "pyarrow", specifier = ">=25.0.0" },
     { name = "pydantic", specifier = ">=2.13.5" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "pyyaml", specifier = ">=6.0.3" },
@@ -741,6 +739,8 @@ requires-dist = [
 dev = [
     { name = "ipykernel", specifier = ">=7.3.0" },
     { name = "notebook", specifier = ">=7.6.1" },
+    { name = "pandas", specifier = ">=3.0.5" },
+    { name = "pyarrow", specifier = ">=25.0.0" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = ">=0.16.3" },
 ]
