@@ -38,7 +38,7 @@ def unset_env(monkeypatch):
 def test_load_env_reads_the_file_named_by_pipeline_env_path(
     monkeypatch, tmp_path, unset_env
 ):
-    env_file = tmp_path / ".env.local"
+    env_file = tmp_path / "custom.env"
     env_file.write_text("NEW_VARIABLE=from-file\nSET_VARIABLE=from-file\n")
     unset_env("NEW_VARIABLE")
     monkeypatch.setenv("SET_VARIABLE", "from-environment")
