@@ -24,12 +24,11 @@ uv run football-warehouse load-fixtures --league-id 39 --season 2023 --snapshot-
 uv run football-warehouse build-staging --league-id 39 --season 2023 --snapshot-date 2026-11-08      # raw -> stg (dbt)
 ```
 
-Orchestration stacks (run only one at a time; both bind ports 8080, 8123, 9000):
+Orchestration stack:
 
 ```bash
-docker build -t football-pipeline:latest .   # required: DAGs/flows run this image, rebuild after code changes
+docker build -t football-pipeline:latest .   # required: DAGs run this image, rebuild after code changes
 docker compose --env-file .env -f orchestration/airflow/compose.yaml up -d
-docker compose --env-file .env -f orchestration/kestra/compose.yaml up -d
 ```
 
 ## Architecture
@@ -59,13 +58,12 @@ ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → Cl
 - Quality checks: `load_fixtures` raises if the snapshot loaded 0 rows, and deletes raw rows with `fixture_id = 0` of the snapshot before loading, so a re-run is not blocked by them. dbt tests in `warehouse/dbt/tests/` check for zero IDs on the raw source (a failure skips the model) and that staging covers the snapshot.
 - Data model: `raw_fixtures` and `stg_fixtures` are `ReplacingMergeTree(ingested_at)` partitioned by `(league_id, season)` — always read them with `FINAL`. `ORDER BY` is the dedup key (raw: per snapshot; stg: per match). Don't partition by match date (rescheduled matches would duplicate across partitions). See README "ClickHouse Data Model" for rationale.
 
-**Orchestration** — Airflow (`orchestration/airflow/dags/`) and Kestra (`orchestration/kestra/flows/`) are alternative stacks; both only launch the `football-pipeline:latest` container (Airflow via `DockerOperator` over the mounted docker socket). No business logic lives in DAGs.
+**Orchestration** — Airflow (`orchestration/airflow/dags/`) launches the `football-pipeline:latest` container via `DockerOperator` over the mounted docker socket. No business logic lives in DAGs.
 - `football_dimensions` (Mondays 05:00 UTC: player profiles) and `football_facts` (daily 06:00 UTC: fixtures, match details, absences, injuries), both Airflow only and created paused, load one season of the `tracked` leagues from `configs/config.yaml`, which compose mounts read-only at `/opt/football/configs`. Facts read player IDs from the latest profile snapshot, so dimensions run first. Each stage is a task group (`plan` → mapped `run`) built by `dags/football_dag.py`; commands are built in `dags/football_commands.py`, which has no Airflow imports and is unit tested. `extract_*` stages use pool `api_football`, others pool `warehouse` (created by `airflow-init`). Params: `season`, `league_ids`, `snapshot_date`, `replay`, and `as_of_date` for facts.
 - `match_details` downloads matches not stored yet, then stored ones played within `refresh_days` (0 with `--as-of-date`).
 - Warehouse tasks join the fixed Docker network `football_airflow` to reach the `clickhouse` service; API tasks use `bridge`.
-- `football_bootstrap_dimensions` (leagues, teams) remains only in Kestra; nothing reads its data.
 
-**Configuration / env vars** — the code reads unprefixed names (`API_FOOTBALL_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_LANDING_BUCKET_NAME`, `CLICKHOUSE_HOST/PORT/USER/PASSWORD/DB`). The root `.env` (template: `env.example`) uses `FLOW_`-prefixed secrets, which the orchestrators map: Airflow compose turns them into connections `aws_s3_conn`, `api_football_conn`, `clickhouse_conn` and variable `landing_bucket_name`; Kestra exposes them via `env-vars-prefix: "FLOW_"` as `envs.*`. `PIPELINE_CONFIG_PATH` / `PIPELINE_ENV_PATH` override config/.env locations. Both CLIs load the env file through `load_env()` (`core/config.py`), which never overrides variables already set; local `uv run` uses `.env.local` (template: `env.local.example`).
+**Configuration / env vars** — one root `.env` (template: `env.example`) serves Airflow and local `uv run`; the code reads `API_FOOTBALL_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_LANDING_BUCKET_NAME`, `CLICKHOUSE_HOST/PORT/USER/PASSWORD/DB`. Airflow compose turns them into connections `aws_s3_conn`, `api_football_conn`, `clickhouse_conn` (host fixed to the `clickhouse` service) and variables `landing_bucket_name`, `api_delay_seconds`. `PIPELINE_CONFIG_PATH` / `PIPELINE_ENV_PATH` override config/.env locations. Both CLIs load the env file through `load_env()` (`core/config.py`), which never overrides variables already set.
 
 **Tests** — unit tests (`tests/unit/`) use no external services; `tests/integration/` runs the dbt models against a real ClickHouse in a temporary database and is skipped unless `RUN_INTEGRATION_TESTS=1` (CI sets it). In unit tests network, S3 and ClickHouse calls are replaced with `monkeypatch.setattr` on module-level functions (e.g. `ingestion.fetch_data`, `clickhouse.execute`). Keep functions module-level so this pattern keeps working.
 
