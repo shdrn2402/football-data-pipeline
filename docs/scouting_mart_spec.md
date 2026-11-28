@@ -17,7 +17,7 @@ Player statistics are the core. Match results are secondary context. Screening a
 
 | Layer | Grain | Content |
 |---|---|---|
-| Staging | player and match | All match statistics with club and league (`stg_player_matches`). Profiles, absence periods and injuries are separate staging tables |
+| Staging | player and match | All match statistics with club and league (`stg_player_matches`, with split IDs resolved in `stg_player_matches_resolved`). Profiles, absence periods and injuries are separate staging tables |
 | `dm_scouting_efficiency` | `(player_id, season)` | One row per player and season for screening |
 
 Staging and the mart are dbt models on ClickHouse; loading raw data from S3 is done in Python.
@@ -118,6 +118,7 @@ Informational: these fields enter neither the index nor the percentiles. Injury 
 - **Suspensions are never estimated:** `/sidelined` misses most of them and card rules differ between leagues, so a league season without `/injuries` keeps `NULL`. Cards from match statistics still cover discipline in every league.
 - **Starting eleven:** taken from `lineups.startXI`. The `substitute` flag of the player statistics is not used.
 - **Shared player ID:** if a match lists one ID twice, the entry with the most minutes is kept.
+- **Split player ID:** a match may name one footballer by one ID in the lineups and another in the statistics. The two are linked inside that match when one lineup entry and one statistics entry share a shirt number that is unique among the unmatched ones, the surnames agree, the two IDs are listed side by side in no match, and either only one has a profile (its ID is used) or both profiles share a birth date (the ID with more matches is used). Reviewed pairs in the seed `player_id_overrides` skip the surname and profile conditions. IDs are never merged as a whole. The mart reads `stg_player_matches_resolved`, which keeps `source_player_id`.
 - **Missing statistics:** for a player with minutes in a match with statistics, a `null` counting statistic means `0`. For unused substitutes, and for matches where no player has a pass count, it stays `NULL`. `rating` is never filled in.
 - **Several clubs or leagues:** statistics are summed. Percentiles use the primary league.
 - **Efficiency index:** weighted percentiles with weights per position, a discipline penalty. Weights are fixed before any backtest.
@@ -183,6 +184,8 @@ Checked on 2026-11-27 on the free plan, mostly on small samples.
 | Players without an ID | 120 entries in 85 matches of 2026, 27 of them with minutes. They are left out of staging |
 | `/sidelined` coverage on full seasons 2023 | Of the injury absences in `/injuries`, covered: 71.3% in EFL Championship (3338 absences) and 91.4% in Eredivisie (559). Without periods that lack an end date: 67.6% and 82.2%. The earlier 161 of 171 came from often injured players |
 | `/sidelined` is not usable for the ongoing season | Coverage of 2026: 18.0% and 27.3%, all of it from periods without an end date; with closed periods 0%. Only 40 periods start in 2026, against 2537 in 2025 |
+| One footballer under two IDs | Lineups and statistics of a match can disagree on the ID. The rule above with the reviewed pairs cut the team matches without 11 starters from 993 to 95 and the minutes of players without a profile by about two thirds (2015-2026, 2026-11-28) |
+| A shared birth date does not prove one person | The rule linked the profiles of Lynnt and Sem Audoor, born the same day. A reviewed pair corrects it |
 
 ### Market value source
 
