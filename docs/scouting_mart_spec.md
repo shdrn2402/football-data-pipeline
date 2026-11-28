@@ -198,7 +198,29 @@ Checked on 2026-11-27 on files dated 2026-09-05. `player_valuations` holds 65630
 | Valuations cluster in June and December | Cut off at the end of June and limit the age of a valuation |
 | `players` holds current and highest values | Never use them as features. Take values only from `player_valuations` |
 | Date of birth is filled for 5002 of 5004 players seen in the Dutch, Portuguese and Belgian competition codes since July 2022. Only 2 rows of the file share name and date of birth | Match players by full name and date of birth from API-Football profiles, since match details give short names |
-| The dataset repository declares CC0, the data comes from Transfermarkt, whose terms were not checked. The download link was not confirmed from the maintainer | Check both before use. Do not commit the files |
+| The dataset repository declares CC0; the data comes from Transfermarkt, whose terms were not checked | See the decision below |
+
+#### Checked again on 2026-11-28
+
+The [repository](https://github.com/dcaribou/transfermarkt-datasets) README links the files and states that updates are paused: data up to 2026-07-06, valuations up to 2026-06-12. Players with at least 450 minutes in a season were matched by date of birth and name (full name, name within the full name, or the only matching surname of that birth date):
+
+| League | Matched, 2015-2025 | A value that season and the next, 2015-2024 |
+|---|---|---|
+| Eredivisie | 97% to 99% | 82% to 97% |
+| Liga Portugal | 96% to 99% | 73% to 98% |
+| Belgian Pro League (from 2020) | 97% to 99% | 82% to 98% |
+| EFL Championship | 72% to 80% | 39% to 76%, 39% in 2024 |
+
+A value counts if it is at most a year old at the end of June; the next one must be later than the first cut-off. About 7% of the player seasons matched on the weakest rule, whose accuracy is not checked yet.
+
+#### Decision
+
+Use the dataset for this non-commercial study project:
+
+- Name the source openly. Download the files once into the private landing bucket; never commit or redistribute them.
+- Backtest on Eredivisie, Liga Portugal and the Belgian Pro League. Report the EFL Championship separately: its values are missing often and possibly not at random.
+- Seasons 2025 and later have no next season value.
+- Check a sample of the weakest matches before using them.
 
 ## 7. Open questions
 
@@ -213,4 +235,4 @@ To verify on data before the related fields are implemented:
 To decide:
 
 - Position weights of the efficiency index
-- Terms of use of the market value data and the maximum age of a valuation
+- The maximum age of a valuation (a year was assumed to measure coverage)
