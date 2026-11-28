@@ -201,7 +201,7 @@ ORDER BY primary_position;
 
 Seasons 2015 to 2026 are loaded, the Belgian Pro League from 2020. A run downloads matches of the last 3 days again (`refresh_days`).
 
-Player profiles load weekly (`football_dimensions`), matches and absences daily (`football_facts`). For matches, one algorithm serves finished and ongoing seasons:
+Player profiles load weekly (`football_dimensions`), matches and injuries daily (`football_facts`), which ends by rebuilding the mart. Absence periods are loaded by hand only (#78). For matches, one algorithm serves finished and ongoing seasons:
 
 1. Get the fixture list of a league season.
 2. Select finished matches by the status of each match.
@@ -214,7 +214,7 @@ An ongoing season also needs:
 |---|---|
 | Postponed, abandoned or cancelled match | Not finished, no details. A later run sees the new date or status |
 | Late or corrected match details | Matches of the last days are downloaded again |
-| New injuries and absence periods | Refreshed regularly, not only when missing |
+| New injuries | Refreshed regularly, not only when missing |
 | Daily run | Scheduled |
 
 A daily snapshot of the fixture list stays in S3, so changes can be replayed after the paid plan ends. Tests cover a postponed match that is played later, a moved date and corrected statistics. An as-of date shows incremental loading on a finished season, but it cannot show rescheduling: the API returns the final state.
