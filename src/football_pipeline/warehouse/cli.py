@@ -1,5 +1,6 @@
 import click
 
+from football_pipeline.analysis.backtest import run_backtest
 from football_pipeline.core.config import load_env
 from football_pipeline.core.logger import setup_logger
 from football_pipeline.warehouse.clickhouse import (
@@ -85,6 +86,12 @@ def build_transfermarkt_staging_command() -> None:
 def build_mart_command() -> None:
     """Rebuilds the scouting mart and tests it."""
     build_mart()
+
+
+@cli.command("backtest")
+def backtest_command() -> None:
+    """Compares the efficiency index of the mart with market value growth."""
+    click.echo(run_backtest())
 
 
 if __name__ == "__main__":
