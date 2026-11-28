@@ -261,6 +261,29 @@ ORDER BY season, league_id;
 
 Airflow is the main orchestrator. These DAGs exist only there; Kestra holds just an initial flow that extracts leagues and teams, whose data the pipeline does not use.
 
+### Runs and loaded data
+Captured on 2026-11-28; times in Airflow are shown as UTC+2.
+
+Seasons 2015 to 2026 were loaded one run per season. These runs used the earlier single DAG, `football_incremental_elt`, before it was split into the two DAGs above. `repeat_2023` loaded a season a second time and wrote no match objects.
+
+![Successful runs of the bulk load](docs/screenshots/airflow_2026-11-28_bulk_runs.png)
+
+All DAG runs of the last 24 hours succeeded. The skipped tasks are the extract stages of `replay` runs, which call no API:
+
+![Airflow overview with successful runs](docs/screenshots/airflow_2026-11-28_overview.png)
+
+Both DAGs enabled, with their schedules and next runs:
+
+![Dimension and fact DAGs](docs/screenshots/airflow_2026-11-28_dags.png)
+
+The first scheduled run of `football_facts`: stages run one after another, most of them mapped over the leagues. The `build_team_points` row belongs to earlier test runs, made before that step was removed:
+
+![Scheduled run of the facts DAG](docs/screenshots/airflow_2026-11-28_facts_run.png)
+
+Player match rows by season and league (40 EFL Championship, 88 Eredivisie, 94 Liga Portugal, 144 Belgian Pro League, which has player statistics from 2020). Not every low count is the same gap: in the Belgian Pro League in 2020 the source has no player statistics for 244 of 332 finished matches, while in Eredivisie 2019 74 matches were cancelled:
+
+![Loaded player matches by season and league](docs/screenshots/clickhouse_2026-11-28_coverage.png)
+
 ---
 
 ## 🗄 ClickHouse Data Model
@@ -284,6 +307,10 @@ Each S3 path contains `date=<snapshot date>`, the date of the extraction run rat
 SELECT count() AS physical_rows, uniqExact(fixture_id) AS matches FROM clickhouse.stg_fixtures;  -- rows may exceed matches
 SELECT count() FROM clickhouse.stg_fixtures FINAL;  -- always one row per match
 ```
+
+After the bulk load and repeated runs, `stg_fixtures` physically held 17,860 rows, while `FINAL` returned one row for each of the 16,390 matches:
+
+![Deduplicated fixtures after repeated loads](docs/screenshots/clickhouse_2026-11-28_dedup.png)
 
 **Transformations.** `raw_fixtures` is created and loaded by Python. Staging is built and owned by dbt (`src/football_pipeline/warehouse/dbt`): `stg_fixtures` is an incremental model that appends one snapshot per run. It ignores `--full-refresh`, as rebuilding it from one snapshot would drop all other seasons.
 
