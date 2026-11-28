@@ -44,6 +44,7 @@ A season is identified by its start year. The mart is rebuilt per season across 
 | `current_club_id` | `UInt64` | Club of the player's last match in the season |
 | `clubs_count` | `UInt8` | Clubs the player appeared for in the tracked leagues |
 | `is_season_complete` | `UInt8` | `0` for an ongoing season, whose percentiles are not comparable with finished ones |
+| `index_metrics_complete` | `UInt8` | `1` if every metric of the index was recorded in the season of the primary league |
 
 ### Playing time
 
@@ -60,25 +61,25 @@ A season is identified by its start year. The mart is rebuilt per season across 
 | Field | Type |
 |---|---|
 | `goals`, `assists` | `UInt16` |
-| `goals_per_90`, `assists_per_90`, `goal_involvement_per_90` | `Decimal(5,2)` |
-| `shots_on_per_90`, `key_passes_per_90`, `dribbles_success_per_90` | `Nullable(Decimal(5,2))` |
+| `goals_per_90`, `assists_per_90`, `goal_involvement_per_90` | `Decimal(18,2)` |
+| `shots_on_per_90`, `key_passes_per_90`, `dribbles_success_per_90` | `Nullable(Decimal(7,2))` |
 
 ### Defence and efficiency
 
 | Field | Type | Description |
 |---|---|---|
-| `tackles_per_90`, `interceptions_per_90`, `blocks_per_90`, `duels_won_per_90` | `Nullable(Decimal(5,2))` | |
-| `duels_won_pct`, `dribbles_success_pct`, `pass_accuracy_pct` | `Nullable(Decimal(5,2))` | `0` to `100` |
-| `avg_rating` | `Nullable(Decimal(4,2))` | API rating weighted by minutes |
-| `saves_per_90`, `goals_conceded_per_90` | `Nullable(Decimal(5,2))` | Goalkeepers only |
+| `tackles_per_90`, `interceptions_per_90`, `blocks_per_90`, `duels_won_per_90` | `Nullable(Decimal(7,2))` | |
+| `duels_won_pct`, `dribbles_success_pct`, `pass_accuracy_pct` | `Nullable(Decimal(7,2))` | `0` to `100` |
+| `avg_rating` | `Nullable(Decimal(7,2))` | API rating weighted by minutes |
+| `saves_per_90`, `goals_conceded_per_90` | `Nullable(Decimal(7,2))` | Goalkeepers only |
 
 ### Discipline
 
 | Field | Type | Description |
 |---|---|---|
 | `yellow_cards`, `red_cards` | `UInt16` | |
-| `cards_per_90` | `Decimal(5,2)` | Yellow and red cards |
-| `fouls_committed_per_90`, `fouls_drawn_per_90` | `Nullable(Decimal(5,2))` | |
+| `cards_per_90` | `Decimal(18,2)` | Yellow and red cards |
+| `fouls_committed_per_90`, `fouls_drawn_per_90` | `Nullable(Decimal(7,2))` | |
 | `penalties_conceded` | `Nullable(UInt8)` | API field `penalty.commited` (spelled this way) |
 
 ### Squad presence and suspensions
@@ -89,13 +90,13 @@ Informational: these fields enter neither the index nor the percentiles. Injury 
 |---|---|---|
 | `squad_matches` | `Nullable(UInt16)` | Club matches with lineups, from the first to the last match of the season that lists the player in the lineups or the player statistics, summed over clubs |
 | `matches_out_of_squad` | `Nullable(UInt16)` | Those matches that list the player in neither, as the statistics of 2015 to 2019 lack most substitutes. Not a measure of injuries: only 12% to 33% are confirmed as injuries. `NULL`, like `squad_matches`, for a player listed in a single match |
-| `suspension_matches_missed` | `Nullable(UInt16)` | `/injuries` rows of type `Missing Fixture` with reason `Red Card`, `Yellow Cards` or `Suspended`. `NULL` for league seasons without `/injuries` data |
+| `suspension_matches_missed` | `Nullable(UInt16)` | `/injuries` rows of type `Missing Fixture` with reason `Red Card`, `Yellow Cards`, `Suspended` or `Red card Suspended`. `NULL` unless `/injuries` has rows for at least 90% of the played matches of every tracked league the player appeared in |
 
 ### Context and score
 
 | Field | Type | Description |
 |---|---|---|
-| `team_points_per_match` | `Nullable(Decimal(4,2))` | Results of the player's clubs, weighted by the player's minutes |
+| `team_points_per_match` | `Nullable(Decimal(7,2))` | Results of the player's clubs, weighted by the player's minutes |
 | `position_percentile` | `Nullable(Decimal(5,2))` | Rank among players of the same league, season and position |
 | `age_group_percentile` | `Nullable(Decimal(5,2))` | Same, limited to the player's age group |
 | `efficiency_index` | `Nullable(Decimal(8,3))` | Composite score |
@@ -121,9 +122,80 @@ Informational: these fields enter neither the index nor the percentiles. Injury 
 - **Split player ID:** a match may name one footballer by one ID in the lineups and another in the statistics. The two are linked inside that match when one lineup entry and one statistics entry share a shirt number that is unique among the unmatched ones, the surnames agree, the two IDs are listed side by side in no match, and either only one has a profile (its ID is used) or both profiles share a birth date (the ID with more matches is used). Reviewed pairs in the seed `player_id_overrides` skip the surname and profile conditions. IDs are never merged as a whole. The mart reads `stg_player_matches_resolved`, which keeps `source_player_id`.
 - **Missing statistics:** for a player with minutes in a match with statistics, a `null` counting statistic means `0`. For unused substitutes, and for matches where no player has a pass count, it stays `NULL`. `rating` is never filled in.
 - **Several clubs or leagues:** statistics are summed. Percentiles use the primary league.
-- **Efficiency index:** weighted percentiles with weights per position, a discipline penalty. Weights are fixed before any backtest.
+- **Efficiency index:** weighted percentiles with weights per position and a discipline penalty, see below. Weights are fixed before any backtest.
+- **Recorded metrics:** in some seasons the source sent no values for a metric, which staging reads as zeros. A count metric is recorded in a league season if its rate is above zero and at least half the median rate of all league seasons; pass accuracy if at least half the passing entries have it. A metric not recorded is `NULL` in the mart.
 - **No data leakage:** features use only what was known on the season cut-off date. `next_season_market_value_eur`, `value_delta_eur` and `price_growth_pct` are targets and never feed the index.
 - **`Questionable` rows** in `/injuries` are not missed matches.
+
+### Efficiency index
+
+**The weights are a subjective expert choice. They were not derived from data or validated before this version**, and they stay fixed for the backtest. #83 learns weights from data and #84 predicts market values; their results are to be reported next to this version, whatever they show.
+
+Players with at least 450 minutes are compared with the players of the same season, primary league and position. Each metric becomes the share of that group ranked below (0 to 100, 50 for a group of one). A metric group is the mean of its available metrics.
+
+| Group | Metrics | G | D | M | F |
+|---|---|---|---|---|---|
+| attack | goals and assists per 90 | 0 | 10 | 25 | 45 |
+| creation | shots on target, key passes, successful dribbles per 90 | 0 | 10 | 30 | 30 |
+| defence | tackles, interceptions, blocks, duels won per 90 | 0 | 50 | 25 | 5 |
+| passing | pass accuracy | 10 | 15 | 10 | 5 |
+| rating | API rating weighted by minutes | 20 | 15 | 10 | 15 |
+| keeping | saves per 90; goals conceded per 90, fewer is better | 70 | 0 | 0 | 0 |
+
+- The index is the weighted mean of the group scores minus up to 10 points by the card rate rank, so it lies between -10 and 100.
+- A group nobody in a comparison group has gives up its weight to the others. A player who lacks a group the others have gets no index.
+- `position_percentile` and `age_group_percentile` rank the index within the comparison group.
+- Weights are in the dbt seed `position_weights`; the thresholds are dbt variables.
+
+**Comparability across seasons is limited.** Recorded on 2026-11-28: interceptions and blocks are missing in 2015-2017, pass accuracy in 2015-2019, duels in part of 2019 and blocks in 2020. All metrics of the index are recorded from 2021.
+
+**Season scope of backtests and models**, decided on 2026-11-28 before any backtest result: raw, staging and the mart keep every season. The main evaluation uses seasons with `index_metrics_complete`, 2021 to 2024 for those with a next season value. 2015 to 2018 are an additional check, reported with this caveat. 2019 and 2020 stay excluded as pandemic seasons.
+
+### Ranking with squad presence
+
+A check required by #70, on finished seasons: the ranking by the index against the index multiplied by `1 - matches_out_of_squad / squad_matches`, in each season, league and position with at least 20 players (2026-11-28).
+
+| Position | Groups | Mean rank correlation | Lowest | Mean shared of the top 10 | Fewest |
+|---|---|---|---|---|---|
+| D | 39 | 0.881 | 0.748 | 6.6 | 5 |
+| F | 39 | 0.95 | 0.856 | 7.6 | 4 |
+| G | 39 | 0.946 | 0.847 | 8.9 | 7 |
+| M | 39 | 0.92 | 0.809 | 6.9 | 4 |
+
+The factor would change two to four of the top ten on average outside goalkeepers. It rests on a field that mostly does not mean injury, so the mart keeps the index without it.
+
+```sql
+WITH scored AS
+(
+    SELECT season, primary_league_id, primary_position, player_id,
+        toFloat64(efficiency_index) AS plain,
+        toFloat64(efficiency_index) * (1 - ifNull(matches_out_of_squad / squad_matches, 0)) AS weighted
+    FROM dm_scouting_efficiency
+    WHERE efficiency_index IS NOT NULL AND squad_matches IS NOT NULL AND is_season_complete
+),
+ranked AS
+(
+    SELECT *,
+        row_number() OVER (PARTITION BY season, primary_league_id, primary_position ORDER BY plain DESC, player_id) AS plain_place,
+        row_number() OVER (PARTITION BY season, primary_league_id, primary_position ORDER BY weighted DESC, player_id) AS weighted_place
+    FROM scored
+),
+groups AS
+(
+    SELECT season, primary_league_id, primary_position,
+        rankCorr(plain, weighted) AS correlation,
+        countIf(plain_place <= 10 AND weighted_place <= 10) AS shared_top_10
+    FROM ranked
+    GROUP BY season, primary_league_id, primary_position
+    HAVING count() >= 20
+)
+SELECT primary_position, count() AS comparison_groups,
+    round(avg(correlation), 3) AS avg_rank_correlation, round(min(correlation), 3) AS min_rank_correlation,
+    round(avg(shared_top_10), 1) AS avg_shared_of_top_10, min(shared_top_10) AS min_shared_of_top_10
+FROM groups
+GROUP BY primary_position
+ORDER BY primary_position;
+```
 
 ## 5. Loading rules
 
@@ -226,7 +298,7 @@ Use the dataset for this non-commercial study project:
 
 To verify on data before the related fields are implemented:
 
-- Does `null` mean zero in all four tracked leagues, and what if only some statistics of a match are covered?
+- Within a recorded league season, what if only some statistics of a match are covered?
 - Is the date of birth filled for all players, not only in samples?
 - Does `/players` list everyone who appears in match details, for whole leagues?
 - Do `/injuries` suspension rows agree with the cards in match statistics?
@@ -234,5 +306,4 @@ To verify on data before the related fields are implemented:
 
 To decide:
 
-- Position weights of the efficiency index
 - The maximum age of a valuation (a year was assumed to measure coverage)

@@ -14,9 +14,27 @@ models:
   football:
     staging:
       +materialized: incremental
+    intermediate:
+      +materialized: ephemeral
+    marts:
+      +materialized: table
+
+vars:
+  # Minutes a player needs in a season to get percentiles and an index.
+  min_minutes: 450
+  # Points the index loses at the highest card rate of a comparison group.
+  discipline_penalty: 10
+  # A metric counts as recorded in a league season if its rate reaches this share
+  # of the median over all league seasons.
+  recorded_share: 0.5
 
 seeds:
   football:
+    position_weights:
+      +column_types:
+        position: String
+        metric_group: String
+        weight: UInt8
     player_id_overrides:
       +column_types:
         lineup_id: UInt64
