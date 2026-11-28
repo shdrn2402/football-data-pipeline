@@ -72,6 +72,20 @@ from football_pipeline.services.sidelined import run_sidelined_pipeline
     help="match_details only: matches to download in this run. Default is from config.yaml.",
 )
 @click.option(
+    "--as-of-date",
+    default=None,
+    type=click.DateTime(["%Y-%m-%d"]),
+    envvar="INGEST_AS_OF_DATE",
+    help="match_details only: ignore matches played after this date.",
+)
+@click.option(
+    "--refresh-days",
+    default=None,
+    type=click.IntRange(min=0),
+    envvar="INGEST_REFRESH_DAYS",
+    help="match_details only: download stored matches of the last days again.",
+)
+@click.option(
     "--snapshot-date",
     default=datetime.now(UTC).strftime("%Y-%m-%d"),
     type=str,
@@ -87,6 +101,8 @@ def cli(
     fixture_id: int | None,
     player_id: int | None,
     max_fixtures: int | None,
+    as_of_date: datetime | None,
+    refresh_days: int | None,
     snapshot_date: str,
 ) -> None:
     """Entry point for the data ingestion pipeline."""
@@ -109,6 +125,8 @@ def cli(
             season=season,
             fixture_id=fixture_id,
             max_fixtures=max_fixtures,
+            as_of_date=as_of_date.date().isoformat() if as_of_date else None,
+            refresh_days=refresh_days,
         )
         return
 

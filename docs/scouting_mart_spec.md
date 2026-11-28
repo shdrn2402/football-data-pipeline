@@ -116,6 +116,8 @@ A season is identified by its start year. The mart is rebuilt per season across 
 - **Availability:** only injuries and illness lower `availability_rate`. Suspensions are counted separately, and unused matches on the bench do not count.
 - **One source for all leagues:** availability comes from `/sidelined`, so leagues are comparable. `/injuries` has no data for some leagues and is used only to cross-check where it exists.
 - **Suspensions are never estimated:** `/sidelined` misses most of them and card rules differ between leagues, so a league season without `/injuries` keeps `NULL`. Cards from match statistics still cover discipline in every league.
+- **Starting eleven:** taken from `lineups.startXI`. The `substitute` flag of the player statistics is not used.
+- **Shared player ID:** if a match lists one ID twice, the entry with the most minutes is kept.
 - **Missing statistics:** for a player with minutes in a match with statistics, a `null` counting statistic means `0`. For unused substitutes, and for matches where no player has a pass count, it stays `NULL`. `rating` is never filled in.
 - **Never asked or never absent:** a player in the requested list of a `/sidelined` snapshot without periods has no known absence. A player not in the list has `NULL`.
 - **Several clubs or leagues:** statistics are summed. Percentiles use the primary league.
@@ -126,7 +128,9 @@ A season is identified by its start year. The mart is rebuilt per season across 
 
 ## 5. Loading rules
 
-One algorithm and one DAG serve finished and ongoing seasons:
+Seasons 2015 to 2026 are loaded, the Belgian Pro League from 2020. A run downloads matches of the last 3 days again (`refresh_days`).
+
+Player profiles load weekly (`football_dimensions`), matches and absences daily (`football_facts`). For matches, one algorithm serves finished and ongoing seasons:
 
 1. Get the fixture list of a league season.
 2. Select finished matches by the status of each match.
@@ -176,6 +180,11 @@ Checked on 2026-11-27 on the free plan, mostly on small samples.
 | `/players` covers match details | All 35 Ajax players of 5 matches are in the Ajax 2023 snapshot |
 | `passes.accuracy` can be missing | 3 player matches have passes but no accuracy, kept as `NULL` |
 | `/sidelined` types are free text | Most frequent for Ajax 2023: `Knock`, `Knee Injury`, `Unknown`, `Hamstring`, `Illness` |
+| `substitute` flag is unreliable | In the 2026 season, up to 28.11.2026, it gave other than 11 starters in 412 of 1062 team matches. `lineups.startXI` held 11 in all of them. 38 team matches still have fewer or more starters in staging |
+| One ID for two people | 2 cases in 531 matches of 2026. The profile belongs to the player who played |
+| Players without an ID | 120 entries in 85 matches of 2026, 27 of them with minutes. They are left out of staging |
+| `/sidelined` coverage on full seasons 2023 | Of the injury absences in `/injuries`, covered: 71.3% in EFL Championship (3338 absences) and 91.4% in Eredivisie (559). Without periods that lack an end date: 67.6% and 82.2%. The earlier 161 of 171 came from often injured players |
+| `/sidelined` is not usable for the ongoing season | Coverage of 2026: 18.0% and 27.3%, all of it from periods without an end date; with closed periods 0%. Only 40 periods start in 2026, against 2537 in 2025 |
 
 ### Market value source
 
@@ -201,13 +210,11 @@ To verify on data before the related fields are implemented:
 - Which `/sidelined` types count as injury or illness, for example `Unknown`?
 - Does `/players` list everyone who appears in match details, for whole leagues?
 - Do `/injuries` suspension rows agree with the cards in match statistics?
-- Does the paid plan give access to the ongoing season?
+- Availability of the ongoing season: `/sidelined` lags. Choose between `NULL`, `/injuries` where it exists, and absence from the matchday squad.
 - After the paid load, what is the coverage of `/injuries` and `/sidelined`, including suspensions, for all tracked leagues and seasons?
 
 To decide:
 
-- How many days of finished matches an ongoing season downloads again
 - Position weights of the efficiency index
 - `availability_rate` for a player with several clubs
 - Terms of use of the market value data and the maximum age of a valuation
-- Seasons to load

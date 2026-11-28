@@ -23,7 +23,7 @@ flowchart TD
     end
 
     subgraph Orchestration ["Orchestration Layer"]
-        Airflow[Apache Airflow] -->|Triggers Manual Job| IngestApp[Containerized Python CLI]
+        Airflow[Apache Airflow] -->|Daily Incremental DAG| IngestApp[Containerized Python CLI]
         Kestra[Kestra Orchestrator] -->|Triggers Manual Job| IngestApp
     end
 
@@ -35,7 +35,6 @@ flowchart TD
     subgraph Warehouse ["Data Warehouse (Airflow)"]
         S3 -->|s3 table function| Raw[(ClickHouse raw)]
         Raw -->|dbt model and tests| Staging[(ClickHouse staging)]
-        Staging -->|SQL| Mart[(Team points mart)]
     end
 
     subgraph FutureScope ["Planned Analytics"]
@@ -51,7 +50,7 @@ flowchart TD
 * **Infrastructure as Code (IaC):** AWS S3 landing bucket and scoped IAM ingestion policies managed via **Terraform** (AWS provider ~> 6.0) with remote state in S3 and native S3 state locking. Both buckets are versioned and cannot be destroyed while they hold objects.
 * **Resilient Ingestion Engine (`src/`):** Parameterized CLI built with `click` and `requests`. Features automated pagination, rate-limit sleep windows, dynamic S3 folder partitioning from per-endpoint templates (e.g. `league_id / season / date`), and structured logging.
 * **Orchestration Layer:** **Apache Airflow 3.3.2** and **Kestra 2.0** available as alternative Docker Compose stacks, each backed by its own PostgreSQL 18 metadata database for task execution.
-* **Local Data Warehouse:** **ClickHouse 26.8 LTS** included in each orchestration stack, with persistent volumes and a health check. The Airflow DAG `football_fixtures_elt` loads match results from S3 into a raw table, builds staging with **dbt** and builds a team points mart.
+* **Local Data Warehouse:** **ClickHouse 26.8 LTS** included in each orchestration stack, with persistent volumes and a health check. The Airflow DAGs `football_dimensions` and `football_facts` load players, matches, absences and injuries of the tracked leagues into raw tables and build staging with **dbt**.
 * **Secure & Fast Containerization:** Lightweight Docker images leveraging Astral `uv` for sub-second dependency resolution, running under an unprivileged user (`ingest_user`) for container security.
 
 ---
@@ -201,7 +200,6 @@ uv run football-pipeline --endpoint fixtures --league-id 39 --season 2023 --snap
 # Requires the ClickHouse service of a running stack (step 4)
 uv run football-warehouse load-fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08
 uv run football-warehouse build-staging --league-id 39 --season 2023 --snapshot-date 2026-11-08
-uv run football-warehouse build-team-points --league-id 39 --season 2023
 ```
 
 Match details (events, lineups, team and player statistics) are downloaded for the finished matches of a fixtures snapshot, so extract the snapshot first:
@@ -215,50 +213,70 @@ Player profiles (date of birth, nationality) come with `players_statistics`. `si
 uv run football-pipeline --endpoint players_statistics --league-id 88 --season 2023 --team-id 194
 uv run football-pipeline --endpoint sidelined --league-id 88 --season 2023 --team-id 194
 ```
-Both commands must use the same `--snapshot-date` (default: today).
+`sidelined` reads the latest players snapshot up to its `--snapshot-date` (default: today).
 
 Or run the ingestion inside the Docker container:
 ```bash
 docker run --rm --env-file .env.local football-pipeline:latest football-pipeline --endpoint leagues --league-id 39
 ```
 
-### 6. Run the Fixtures ELT DAG
-Unpause and trigger `football_fixtures_elt` in the Airflow UI (parameters: `league_id`, `season`). It runs four tasks:
+### 6. Run the DAGs
+Both DAGs load one season of the leagues listed under `tracked` in `configs/config.yaml`.
 
-1. `extract_fixtures`: API-Football to S3.
-2. `load_fixtures_to_clickhouse`: S3 to `raw_fixtures`.
-3. `build_staging_models`: dbt tests the raw snapshot, builds `stg_fixtures` and tests it.
-4. `build_team_points_mart`: `stg_fixtures` to `mart_team_points`.
+| DAG | Loads | Schedule |
+| :--- | :--- | :--- |
+| `football_dimensions` | player profiles, which change rarely | Mondays 05:00 UTC |
+| `football_facts` | fixtures, match details, absence periods and injuries | daily 06:00 UTC |
+
+The split follows how often the data changes: profiles cost requests on every run but gain little from a daily refresh. `football_facts` asks for the absences of the players in the latest profile snapshot, so **run `football_dimensions` first** for a new setup or season. A newcomer may lack a profile until the next dimensions run; a data test warns about it.
+
+For matches, one algorithm serves finished and ongoing seasons: it downloads what is missing, plus the matches of the last `refresh_days` days, as the source corrects details late.
+
+Both DAGs are created paused. Unpausing one schedules it for `ongoing_season`; keep them paused when the API plan is not active. A run needs a paid plan: the free plan rejects match batches and returns only 3 pages of players.
+
+| Parameter | Meaning |
+| :--- | :--- |
+| `season` | Season start year |
+| `league_ids` | Tracked leagues to load |
+| `snapshot_date` | Snapshot to write or replay, the run date if empty |
+| `replay` | Load stored snapshots without calling the API |
+| `as_of_date` | `football_facts` only: ignore matches played after this date, to show incremental loading on a finished season. It cannot show rescheduling: the API returns the final state |
+
+Each stage is a task group mapped over the leagues. API stages share a one-slot pool, as they share one rate limit; warehouse stages share another, so dbt builds never overlap, even between the two DAGs:
+
+* `football_dimensions`: `extract_players` → `load_players` → `build_players_staging`
+* `football_facts`: `extract_fixtures` → `extract_match_details` → `extract_sidelined` → `extract_injuries` → `load_fixtures` → `build_fixtures_staging` → `load_match_details` → `load_sidelined` → `load_injuries` → `build_player_staging`
+
+**Replay.** Fixture lists, players, absences and injuries are stored per snapshot date, so the changes of a season can be replayed without a paid plan: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
+
+Set `API_DELAY_SECONDS` in `.env` to match your plan (about `0.5` for 300 requests per minute).
 
 Check the result in the ClickHouse SQL UI. It connects to the `default` database, so qualify tables with your `CLICKHOUSE_DB` (`clickhouse` in `env.example`):
 ```sql
-SELECT team_name, played, wins, draws, losses, points
-FROM clickhouse.mart_team_points
-WHERE league_id = 39 AND season = 2023
-ORDER BY points DESC, goals_for - goals_against DESC;
+SELECT league_id, season, uniqExact(fixture_id) AS matches, uniqExact(player_id) AS players
+FROM clickhouse.stg_player_matches
+GROUP BY league_id, season
+ORDER BY season, league_id;
 ```
 
-![Team points mart for Premier League 2023](docs/screenshots/clickhouse_mart_team_points.png)
-
-The DAG exists only in Airflow for now; Kestra still runs the dimensions bootstrap only.
+Airflow is the main orchestrator. These DAGs exist only there; Kestra holds just an initial flow that extracts leagues and teams, whose data the pipeline does not use.
 
 ---
 
 ## 🗄 ClickHouse Data Model
 
-Each S3 path contains `date=<snapshot date>`, the day the data was extracted rather than the day a match was played. Every snapshot of a season stays in S3, and ClickHouse resolves them to one row per match.
+Each S3 path contains `date=<snapshot date>`, the date of the extraction run rather than the day a match was played. It is normally the day the data was extracted; a catch-up run or a manual `--snapshot-date` can differ, and `_metadata.ingested_at` keeps the actual time. Every snapshot of a season stays in S3, and ClickHouse resolves them to one row per match.
 
 | Table | ENGINE | PARTITION BY | ORDER BY |
 | :--- | :--- | :--- | :--- |
 | `raw_fixtures` | `ReplacingMergeTree(ingested_at)` | `(league_id, season)` | `(league_id, season, snapshot_date, fixture_id)` |
 | `stg_fixtures` | `ReplacingMergeTree(ingested_at)` | `(league_id, season)` | `(league_id, season, fixture_id)` |
-| `mart_team_points` | `MergeTree` | `(league_id, season)` | `(league_id, season, team_id)` |
 
-**ENGINE.** Raw and staging use `ReplacingMergeTree` because loads repeat: rows with the same `ORDER BY` key are collapsed and the latest `ingested_at` wins, so a corrected score replaces the old one. The mart is rebuilt from scratch for its league and season, so it has nothing to deduplicate and a plain `MergeTree` is enough.
+**ENGINE.** Raw and staging use `ReplacingMergeTree` because loads repeat: rows with the same `ORDER BY` key are collapsed and the latest `ingested_at` wins, so a corrected score replaces the old one.
 
 **ORDER BY.** In ClickHouse this is also the deduplication key, so it defines what one row means. In `raw_fixtures` that is a match in a given snapshot, which keeps history. In `stg_fixtures` it is a match, which keeps only the current state. Queries always filter by league and season, so those columns come first.
 
-**PARTITION BY.** `ReplacingMergeTree` only deduplicates within a partition, so the partition key must not change for a given match. That rules out partitioning by match date: a rescheduled match would move to another partition and stay duplicated. League and season never change for a match, keep the partition count low, and let the mart drop exactly one season when it is rebuilt.
+**PARTITION BY.** `ReplacingMergeTree` only deduplicates within a partition, so the partition key must not change for a given match. That rules out partitioning by match date: a rescheduled match would move to another partition and stay duplicated. League and season never change for a match, and keep the partition count low.
 
 **Re-runs and duplicates.** Replacement happens during background merges, so duplicates can physically exist for a while. Read `raw_fixtures` and `stg_fixtures` with `FINAL`, as the pipeline does:
 
@@ -267,15 +285,9 @@ SELECT count() AS physical_rows, uniqExact(fixture_id) AS matches FROM clickhous
 SELECT count() FROM clickhouse.stg_fixtures FINAL;  -- always one row per match
 ```
 
-After the DAG ran twice, `stg_fixtures` physically held 760 rows, and `FINAL` returned one row for each of the 380 matches:
-
-![Deduplicated fixtures after a repeated DAG run](docs/screenshots/clickhouse_stg_fixtures_final.png)
-
 **Transformations.** `raw_fixtures` is created and loaded by Python. Staging is built and owned by dbt (`src/football_pipeline/warehouse/dbt`): `stg_fixtures` is an incremental model that appends one snapshot per run. It ignores `--full-refresh`, as rebuilding it from one snapshot would drop all other seasons.
 
 **Data quality checks.** The load fails if the snapshot is empty. `dbt build` runs two tests: the first checks the raw snapshot for zero fixture or team IDs (the response format changed) and, on failure, skips the model, so such rows never reach staging; the second checks that every fixture of the snapshot reached staging. CI runs the models and both outcomes against a real ClickHouse.
-
-**Known limitation.** `mart_team_points` counts points from match results only. Points deductions are not in the fixtures data, so a sanctioned team shows more points than the official table.
 
 ### Player staging
 
@@ -287,7 +299,7 @@ uv run football-warehouse load-player-snapshot --dataset sidelined --league-id 8
 uv run football-warehouse load-player-snapshot --dataset injuries  --league-id 88 --season 2023 --snapshot-date 2026-11-08
 uv run football-warehouse build-player-staging
 ```
-Add `--team-id` for a snapshot of one team. The Airflow DAG does not run these steps yet.
+Add `--team-id` for a snapshot of one team. The DAGs run these steps; `football_dimensions` uses `build-player-staging --profiles-only`.
 
 | Staging table | One row per | Rebuilt |
 | :--- | :--- | :--- |
@@ -303,13 +315,16 @@ A reloaded match replaces all its rows, because `ReplacingMergeTree` alone would
 
 ## 🔍 Source Data Limitations
 
-API-Football is a live source with gaps. These findings are **preliminary**: they were measured on the free plan, mostly on samples from the 2023 season. They will be re-checked on the full data loaded with a paid plan, and the decisions below may change. They shape the planned scouting mart ([specification](docs/scouting_mart_spec.md)).
+API-Football is a live source with gaps. These findings are **preliminary**: the first rows were measured on the free plan, mostly on samples from the 2023 season, and the rows marked 2026 or full season on the data loaded with a paid plan. They are re-checked as data arrives, and the decisions may change. They shape the planned scouting mart ([specification](docs/scouting_mart_spec.md)).
 
 | Finding | Decision |
 |---|---|
 | `/injuries` returned no rows for Liga Portugal and the Belgian Pro League (2023 and 2024) | Injury availability comes from `/sidelined` for all four leagues, so players stay comparable |
 | `/sidelined` covered 161 of 171 injury absences of 20 often injured Eredivisie players | Good enough as that single source; `/injuries` cross-checks it where it exists |
 | `/sidelined` covered only 20 of 113 suspension absences in Eredivisie (18%) and 12 of 110 in EFL Championship (11%) | Suspended matches are counted from `/injuries` only and stay `NULL` elsewhere. Using the gaps would make players of two leagues look more disciplined. Deriving them from cards would need the rules of each league and cup matches that are not loaded. Cards per 90 minutes still measure discipline everywhere |
+| Full season 2023: `/sidelined` covered 71% of injury absences in EFL Championship and 91% in Eredivisie. In the ongoing season 2026: 18% and 27%, none of it by periods with an end date | The single-source decision holds only for finished seasons; availability of the ongoing season is still open |
+| The `substitute` flag gave other than 11 starters in 412 of 1062 team matches of 2026 | Starters are taken from the lineups, which held 11 in every case |
+| Two players of one match shared an ID (2 cases in 531 matches) | The entry with minutes is kept, as the profile belongs to that player; a data test reports the case |
 | `passes.accuracy` holds the number of accurate passes, not a percentage | The percentage is computed from it and `passes.total` |
 | The `age` field of a player is the current age, even for a past season | Age is computed from the date of birth |
 
@@ -321,8 +336,8 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 - [x] Ingestion CLI engine with rate-limiting, pagination, and S3 partitioning
 - [x] Secure Docker container build with Astral uv and non-root user execution
 - [x] Orchestration deployment via Docker Compose (Apache Airflow 3 & Kestra 2.0)
-- [x] Bootstrap flows and DAGs for dimension tables extraction (Leagues, Teams)
-- [ ] Scheduled daily batch ingestion flows for facts
+- [x] Bootstrap flow for dimension tables extraction (Leagues, Teams; Kestra)
+- [x] Scheduled ingestion in Airflow: weekly player profiles, daily incremental matches and absences
 - [x] Local ClickHouse deployment via Docker Compose
 - [x] Batch loading from S3 into ClickHouse (fixtures, Airflow)
 - [x] Fixtures staging built with dbt, with data tests

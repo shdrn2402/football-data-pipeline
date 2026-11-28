@@ -235,11 +235,3 @@ def load_player_snapshot(
     if loaded == 0 and dataset != "injuries":
         raise ValueError(f"No rows found in snapshot {s3_url}. Check the extract step.")
     logger.info(f"raw_{dataset} holds {loaded} rows of the snapshot.")
-
-
-def build_team_points(league_id: int, season: int) -> None:
-    """Rebuilds the team points mart for one league and season."""
-    run_sql_file("create_tables.sql")
-    run_sql_file(
-        "build_mart_team_points.sql", {"league_id": league_id, "season": season}
-    )
