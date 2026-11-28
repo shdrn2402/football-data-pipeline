@@ -86,3 +86,10 @@ def build_player_staging(profiles_only: bool = False) -> None:
         build_models(("+stg_players",), indirect_selection="cautious")
     else:
         build_models(PLAYER_MODELS)
+
+
+def build_mart() -> None:
+    """Rebuilds the scouting mart from staging, which must be built already."""
+    build_models(
+        ("position_weights", "dm_scouting_efficiency"), indirect_selection="cautious"
+    )

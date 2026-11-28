@@ -8,7 +8,11 @@ from football_pipeline.warehouse.clickhouse import (
     load_match_details,
     load_player_snapshot,
 )
-from football_pipeline.warehouse.transform import build_player_staging, build_staging
+from football_pipeline.warehouse.transform import (
+    build_mart,
+    build_player_staging,
+    build_staging,
+)
 
 
 @click.group()
@@ -60,6 +64,12 @@ def load_player_snapshot_command(
 def build_player_staging_command(profiles_only: bool) -> None:
     """Builds the dbt player staging models and tests them."""
     build_player_staging(profiles_only)
+
+
+@cli.command("build-mart")
+def build_mart_command() -> None:
+    """Rebuilds the scouting mart and tests it."""
+    build_mart()
 
 
 if __name__ == "__main__":
