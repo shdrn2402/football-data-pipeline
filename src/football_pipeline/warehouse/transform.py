@@ -16,6 +16,7 @@ WORK_DIR = Path(tempfile.gettempdir()) / "dbt"
 # "+" adds the sources of a model, so their tests run first.
 PLAYER_MODELS = (
     "+stg_player_matches_resolved",
+    "+stg_team_matches",
     "+stg_players",
     "+stg_sidelined_periods",
     "+stg_injuries",
