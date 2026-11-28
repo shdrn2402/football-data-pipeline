@@ -46,7 +46,7 @@ ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → Cl
 - An empty API response fails the run before the upload, unless the endpoint sets `allow_empty: true`.
 - `ingestion.py` builds a superset of args, then filters by `allowed_params`. E.g. `fixtures` does not allow `date`, so it always fetches the whole season.
 - Every S3 object is a `DataEnvelope`: `{"_metadata": {ingested_at, source, endpoint, params, snapshot_date}, "payload": <raw API response>}`, written to `<s3_template>/data.json`. Objects written before the rename in #62 hold the snapshot date under an older metadata key; nothing reads it.
-- `date=` in S3 paths is the **snapshot (extraction) date**, not the match date; all snapshots are kept.
+- `date=` in S3 paths is the **snapshot date** (date of the extraction run; `_metadata.ingested_at` is the actual time), not the match date; all snapshots are kept.
 
 **Warehouse (`football-warehouse`)** — `warehouse/clickhouse.py` talks to ClickHouse over the HTTP interface with plain `requests` (no driver).
 - Staging is a dbt project in `warehouse/dbt/`; dbt owns the staging tables. `build-staging` builds `stg_fixtures` from one snapshot passed as dbt vars (incremental `append`, `full_refresh=false`). `build-player-staging` builds the player models from the whole raw tables.
