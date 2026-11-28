@@ -22,6 +22,7 @@ dependencies = [
 [project.scripts]
 football-pipeline = "football_pipeline.cli:cli"
 football-warehouse = "football_pipeline.warehouse.cli:cli"
+football-transfermarkt = "football_pipeline.transfermarkt_cli:cli"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/football_pipeline"]

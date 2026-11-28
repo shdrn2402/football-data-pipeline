@@ -140,6 +140,17 @@ data "aws_iam_policy_document" "guest_user_policy" {
       "${aws_s3_bucket.data_landing_zone.arn}/*"
     ]
   }
+  # The market value files are third party data that must not be redistributed.
+  statement {
+    effect = "Deny"
+    actions = [
+      "s3:GetObject",
+      "s3:GetObjectVersion"
+    ]
+    resources = [
+      "${aws_s3_bucket.data_landing_zone.arn}/raw/transfermarkt/*"
+    ]
+  }
 }
 
 resource "aws_iam_user_policy" "guest_user_policy" {

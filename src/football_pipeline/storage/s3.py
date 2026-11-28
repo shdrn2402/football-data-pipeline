@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import datetime
+from pathlib import Path
 
 import boto3
 import botocore.exceptions
@@ -79,6 +80,23 @@ def upload_to_s3(data: str | dict, bucket: str, s3_key: str) -> None:
         logger.error(
             f"Parameter validation error during S3 upload to bucket '{bucket}' at '{s3_key}': {e}"
         )
+        raise
+
+
+def upload_file_to_s3(
+    path: Path, bucket: str, s3_key: str, metadata: dict[str, str]
+) -> None:
+    """Uploads a local file unchanged, with object metadata.
+
+    Raises:
+        boto3.exceptions.S3UploadFailedError: If the upload fails.
+    """
+    try:
+        boto3.client("s3").upload_file(
+            str(path), bucket, s3_key, ExtraArgs={"Metadata": metadata}
+        )
+    except boto3.exceptions.S3UploadFailedError as e:
+        logger.error(f"Failed to upload '{path.name}' to '{bucket}/{s3_key}': {e}")
         raise
 
 
