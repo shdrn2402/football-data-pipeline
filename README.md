@@ -314,7 +314,10 @@ Add `--team-id` for a snapshot of one team. The DAGs run these steps; `football_
 
 | Staging table | One row per | Rebuilt |
 | :--- | :--- | :--- |
-| `stg_player_matches` | player and match | changed matches only, each replaced as a whole (`delete_insert`) |
+| `stg_player_matches` | player and match, under the ID of the statistics | changed matches only, each replaced as a whole (`delete_insert`) |
+| `stg_match_listings` | player listed in the lineups or the statistics of a match | changed matches only (`delete_insert`) |
+| `stg_player_id_corrections` | match where one footballer has two IDs | fully |
+| `stg_player_matches_resolved` | player and match, split IDs resolved | view |
 | `stg_players` | player (latest profile) | fully |
 | `stg_sidelined_players` | player whose absences were requested | fully |
 | `stg_sidelined_periods` | absence period | fully |
@@ -335,6 +338,7 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 | `/sidelined` covered only 20 of 113 suspension absences in Eredivisie (18%) and 12 of 110 in EFL Championship (11%) | Suspended matches are counted from `/injuries` only and stay `NULL` elsewhere. Using the gaps would make players of two leagues look more disciplined. Deriving them from cards would need the rules of each league and cup matches that are not loaded. Cards per 90 minutes still measure discipline everywhere |
 | The `substitute` flag gave other than 11 starters in 412 of 1062 team matches of 2026 | Starters are taken from the lineups, which held 11 in every case |
 | Two players of one match shared an ID (2 cases in 531 matches) | The entry with minutes is kept, as the profile belongs to that player; a data test reports the case |
+| Lineups and statistics of a match can name one footballer by two IDs: without a fix, 993 team matches had other than 11 starters | The two IDs are linked inside the match by shirt number, surname and profiles, with a reviewed list for exceptions ([rule](docs/scouting_mart_spec.md#4-rules)); 95 team matches are left. The original ID is kept |
 | `passes.accuracy` holds the number of accurate passes, not a percentage | The percentage is computed from it and `passes.total` |
 | The `age` field of a player is the current age, even for a past season | Age is computed from the date of birth |
 
