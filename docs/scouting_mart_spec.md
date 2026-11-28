@@ -105,10 +105,12 @@ Informational: these fields enter neither the index nor the percentiles. Injury 
 
 | Field | Type | Description |
 |---|---|---|
-| `market_value_eur` | `Nullable(Decimal(12,2))` | Value on the season cut-off date (`ASOF JOIN`) |
-| `next_season_market_value_eur` | `Nullable(Decimal(12,2))` | Value one season later |
+| `market_value_eur` | `Nullable(Decimal(12,2))` | Latest value on or before 30 June after the season (`ASOF JOIN`), at most 365 days old (`max_valuation_age_days`) |
+| `next_season_market_value_eur` | `Nullable(Decimal(12,2))` | The same a year later, if newer than the first cut-off date |
 | `value_delta_eur` | `Nullable(Decimal(12,2))` | `next_season_market_value_eur - market_value_eur` |
 | `price_growth_pct` | `Nullable(Decimal(10,2))` | Relative growth in percent |
+
+Values are `NULL` for a player without a match in `stg_transfermarkt_matches`, and for a cut-off date later than the loaded dataset snapshot.
 
 ## 4. Rules
 
@@ -315,6 +317,8 @@ Use the dataset for this non-commercial study project:
 - Check a sample of the weakest matches before using them.
 
 ### Backtest criteria
+
+Result: [backtest](backtest.md).
 
 Fixed on 2026-11-28, before any value was compared with the index. The question: does the value of a player with a high efficiency index grow more often than that of a similar player with a lower one? A rise in value is not proof of talent, and a positive result would not show that the weights are right. The result is recorded whatever it is.
 
