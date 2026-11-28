@@ -22,7 +22,6 @@ Two console scripts (defined in `pyproject.toml`):
 uv run football-pipeline --endpoint fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08   # API -> S3
 uv run football-warehouse load-fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08        # S3 -> ClickHouse raw
 uv run football-warehouse build-staging --league-id 39 --season 2023 --snapshot-date 2026-11-08      # raw -> stg (dbt)
-uv run football-warehouse build-team-points --league-id 39 --season 2023                             # stg -> mart
 ```
 
 Orchestration stacks (run only one at a time; both bind ports 8080, 8123, 9000):
@@ -35,12 +34,12 @@ docker compose --env-file .env -f orchestration/kestra/compose.yaml up -d
 
 ## Architecture
 
-ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → ClickHouse (raw → staging → mart). Infra in `terraform/` (S3 bucket, IAM) with remote state from `terraform-backend/`.
+ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → ClickHouse (raw → staging; the scouting mart is planned). Infra in `terraform/` (S3 bucket, IAM) with remote state from `terraform-backend/`.
 
 **Ingestion (`football-pipeline`)** — `cli.py` → `services/ingestion.py` → `extractors/football_api.py` (pagination, rate-limit sleep) → `domain/schemas.py` → `storage/s3.py`.
 - Endpoints are data-driven by `configs/config.yaml`: each entry has `path`, `allowed_params` (whitelist of query params actually sent) and `s3_template` (S3 key layout). The CLI takes the endpoint names from the config, so adding an endpoint means adding a config entry. `allowed_params` may only list parameters that `ingestion.py` can build (covered by a test).
 - `match_details` has its own service (`services/match_details.py`): it takes finished matches from the `fixtures` snapshot of `--snapshot-date`, skips matches already in S3 (needs `s3:ListBucket`), and writes one object per match regardless of `batch_size` (1 sends `id`, more sends `ids`).
-- `sidelined` has its own service too (`services/sidelined.py`): it takes player IDs from the `players_statistics` snapshot of the same date, requests them in batches and writes one snapshot only if every batch succeeds. `_metadata.params.players` lists the requested IDs, as the API omits players without absences.
+- `sidelined` has its own service too (`services/sidelined.py`): it takes player IDs from the latest `players_statistics` snapshot up to its date, requests them in batches and writes one snapshot only if every batch succeeds. `_metadata.params.players` lists the requested IDs, as the API omits players without absences.
 - `date=snapshot_date` is sent to the API only where it matches snapshot semantics (`teams_statistics`). The CLI has no default league or season.
 - Filters (`league`, `season`, `team`, `player`, `fixture`) missing from `s3_template` are added to the S3 key (`add_filter_partitions`), so a filtered run never overwrites a full snapshot. A missing template value fails before the API call.
 - `request_page` retries network errors, 429, 5xx and `errors.rateLimit` with backoff, but not when the daily quota is exhausted. Limits are in `api.limits`; `API_DELAY_SECONDS` overrides the request pause (Airflow variable `api_delay_seconds`).
@@ -58,12 +57,13 @@ ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → Cl
 - AWS keys for the `s3()` table function are substituted into SQL as escaped literals (`__AWS_ACCESS_KEY_ID__` placeholders), deliberately not as query params, so they're masked in ClickHouse logs.
 - `build_fixtures_s3_url` builds the object key from the `fixtures` `s3_template`, so the S3 layout is defined only in `configs/config.yaml`. The warehouse reads it with `read_config()`, which needs no secrets. A test compares the URL with the key ingestion writes.
 - Quality checks: `load_fixtures` raises if the snapshot loaded 0 rows, and deletes raw rows with `fixture_id = 0` of the snapshot before loading, so a re-run is not blocked by them. dbt tests in `warehouse/dbt/tests/` check for zero IDs on the raw source (a failure skips the model) and that staging covers the snapshot.
-- Data model: `raw_fixtures` and `stg_fixtures` are `ReplacingMergeTree(ingested_at)` partitioned by `(league_id, season)` — always read them with `FINAL`. `ORDER BY` is the dedup key (raw: per snapshot; stg: per match). Don't partition by match date (rescheduled matches would duplicate across partitions). `mart_team_points` is a plain `MergeTree` rebuilt per league/season. See README "ClickHouse Data Model" for rationale.
+- Data model: `raw_fixtures` and `stg_fixtures` are `ReplacingMergeTree(ingested_at)` partitioned by `(league_id, season)` — always read them with `FINAL`. `ORDER BY` is the dedup key (raw: per snapshot; stg: per match). Don't partition by match date (rescheduled matches would duplicate across partitions). See README "ClickHouse Data Model" for rationale.
 
 **Orchestration** — Airflow (`orchestration/airflow/dags/`) and Kestra (`orchestration/kestra/flows/`) are alternative stacks; both only launch the `football-pipeline:latest` container (Airflow via `DockerOperator` over the mounted docker socket). No business logic lives in DAGs.
-- `football_fixtures_elt` (Airflow only, `schedule=None`): extract → load → staging (dbt) → mart. Extract and load must share `SNAPSHOT_DATE` (`dag_run.run_after`) to address the same snapshot.
-- Warehouse tasks join the fixed Docker network `football_airflow` to reach the `clickhouse` service; the extract task uses `bridge`.
-- `football_bootstrap_dimensions` exists in both Airflow and Kestra (leagues, teams).
+- `football_dimensions` (Mondays 05:00 UTC: player profiles) and `football_facts` (daily 06:00 UTC: fixtures, match details, absences, injuries), both Airflow only and created paused, load one season of the `tracked` leagues from `configs/config.yaml`, which compose mounts read-only at `/opt/football/configs`. Facts read player IDs from the latest profile snapshot, so dimensions run first. Each stage is a task group (`plan` → mapped `run`) built by `dags/football_dag.py`; commands are built in `dags/football_commands.py`, which has no Airflow imports and is unit tested. `extract_*` stages use pool `api_football`, others pool `warehouse` (created by `airflow-init`). Params: `season`, `league_ids`, `snapshot_date`, `replay`, and `as_of_date` for facts.
+- `match_details` downloads matches not stored yet, then stored ones played within `refresh_days` (0 with `--as-of-date`).
+- Warehouse tasks join the fixed Docker network `football_airflow` to reach the `clickhouse` service; API tasks use `bridge`.
+- `football_bootstrap_dimensions` (leagues, teams) remains only in Kestra; nothing reads its data.
 
 **Configuration / env vars** — the code reads unprefixed names (`API_FOOTBALL_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_LANDING_BUCKET_NAME`, `CLICKHOUSE_HOST/PORT/USER/PASSWORD/DB`). The root `.env` (template: `env.example`) uses `FLOW_`-prefixed secrets, which the orchestrators map: Airflow compose turns them into connections `aws_s3_conn`, `api_football_conn`, `clickhouse_conn` and variable `landing_bucket_name`; Kestra exposes them via `env-vars-prefix: "FLOW_"` as `envs.*`. `PIPELINE_CONFIG_PATH` / `PIPELINE_ENV_PATH` override config/.env locations. Both CLIs load the env file through `load_env()` (`core/config.py`), which never overrides variables already set; local `uv run` uses `.env.local` (template: `env.local.example`).
 
