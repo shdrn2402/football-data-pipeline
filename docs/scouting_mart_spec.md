@@ -22,7 +22,7 @@ Player statistics are the core. Match results are secondary context. Screening a
 
 Staging and the mart are dbt models on ClickHouse; loading raw data from S3 is done in Python.
 
-The mart is the only Gold table. Any split by club or league is built from staging.
+There is only one mart table. Any split by club or league is built from staging.
 
 A season is identified by its start year. The mart is rebuilt per season across all tracked leagues.
 

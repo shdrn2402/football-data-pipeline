@@ -190,7 +190,7 @@ Match details (events, lineups, team and player statistics) are downloaded for t
 ```bash
 uv run football-pipeline --endpoint match_details --league-id 39 --season 2023 --snapshot-date 2026-11-08 --max-fixtures 3
 ```
-Each match is stored as `raw/facts/match_details/fixture_id=<id>/data.json`. Stored matches are skipped, so repeated runs continue the season. `--fixture-id` downloads one match again. `batch_size` in `configs/config.yaml` switches between one match per request (free plan) and up to 20 (paid plan).
+Each match is stored as `raw/api_football/match_details/fixture_id=<id>/data.json`. Stored matches are skipped, so repeated runs continue the season. `--fixture-id` downloads one match again. `batch_size` in `configs/config.yaml` switches between one match per request (free plan) and up to 20 (paid plan).
 
 Player profiles (date of birth, nationality) come with `players_statistics`. `sidelined` then downloads the injury and suspension periods of those players, 20 per request. The free plan returns only 3 pages of players, so try it on one team:
 ```bash
@@ -269,6 +269,8 @@ Player match rows by season and league (40 EFL Championship, 88 Eredivisie, 94 L
 ---
 
 ## 🗄 ClickHouse Data Model
+
+**Layers.** Raw keeps the API responses as they came, in S3 under `raw/<source>/<endpoint>/...` and in `raw_*` tables. Staging parses, types and deduplicates them, one table per entity; this is where facts such as `stg_player_matches` and dimensions such as `stg_players` appear. The planned scouting mart is one wide table per player and season. Raw is organized by source, as one response can hold both facts and dimensions: player profiles come with `players_statistics`.
 
 Each S3 path contains `date=<snapshot date>`, the date of the extraction run rather than the day a match was played. It is normally the day the data was extracted; a catch-up run or a manual `--snapshot-date` can differ, and `_metadata.ingested_at` keeps the actual time. Every snapshot of a season stays in S3, and ClickHouse resolves them to one row per match.
 
