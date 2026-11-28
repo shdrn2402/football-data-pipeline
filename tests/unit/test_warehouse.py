@@ -44,7 +44,7 @@ def test_build_fixtures_s3_url_matches_ingestion_key(monkeypatch, tmp_path, temp
 def test_read_statements_splits_create_tables():
     statements = clickhouse.read_statements("create_tables.sql")
 
-    assert len(statements) == 5
+    assert len(statements) == 7
     assert all("CREATE TABLE IF NOT EXISTS" in s for s in statements)
 
 
