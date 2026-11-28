@@ -314,6 +314,38 @@ Use the dataset for this non-commercial study project:
 - Seasons 2025 and later have no next season value.
 - Check a sample of the weakest matches before using them.
 
+### Backtest criteria
+
+Fixed on 2026-11-28, before any value was compared with the index. The question: does the value of a player with a high efficiency index grow more often than that of a similar player with a lower one? A rise in value is not proof of talent, and a positive result would not show that the weights are right. The result is recorded whatever it is.
+
+**Players and values**
+
+- Player seasons of the mart with an index.
+- Leagues: Eredivisie, Liga Portugal and the Belgian Pro League together. The EFL Championship gets the same calculations, reported separately and without a verdict.
+- Seasons, by start year: 2021 to 2024 decide the verdict, 2015 to 2018 are an additional check, 2019 and 2020 are excluded.
+- Start value: the latest valuation on or before 30 June that ends the season, at most 365 days old.
+- Next value: the latest valuation on or before 30 June a year later, at most 365 days old and later than the first of those dates.
+- A player grew if the next value is above the start value.
+- A player without a next value is left out of the comparison. The share of such players is reported for both groups.
+
+**Comparison**
+
+- Top group: `position_percentile` of 80 or more, which ranks within the league, season and position. The rest of that group is the comparison.
+- Players are compared only within a stratum: league, season, position, age group and third of the start value. The thirds split the players with a start value of a league season.
+- A stratum without both a top player and another one is left out, and the number of players dropped this way is reported.
+- Main measure: the share grown of the top group minus that of the rest in each stratum, averaged over strata with the number of top players as the weight.
+- 95% interval: percentile bootstrap that resamples players with all their seasons, 10000 resamples with a fixed seed. Strata and thirds are not recomputed.
+
+**Success**, all three:
+
+1. The pooled difference of 2021 to 2024 is at least 10 percentage points.
+2. Its interval lies above zero.
+3. The difference is positive in at least 3 of the 4 seasons.
+
+**Does the index add anything?** The same calculation with the top group taken by average API rating, and by minutes played, ranked within the same league, season and position. The index adds something only if its difference exceeds that of each alternative and the interval of the gap, from the same resamples, lies above zero.
+
+**Secondary measures**, with no threshold: the median relative growth of both groups, and the rank correlation of `position_percentile` with relative growth.
+
 ## 7. Open questions
 
 To verify on data before the related fields are implemented:
@@ -323,7 +355,3 @@ To verify on data before the related fields are implemented:
 - Does `/players` list everyone who appears in match details, for whole leagues?
 - Do `/injuries` suspension rows agree with the cards in match statistics?
 - How complete are the suspensions of `/injuries` in each league season?
-
-To decide:
-
-- The maximum age of a valuation (a year was assumed to measure coverage)
