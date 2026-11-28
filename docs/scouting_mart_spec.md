@@ -87,8 +87,8 @@ Informational: these fields enter neither the index nor the percentiles. Injury 
 
 | Field | Type | Description |
 |---|---|---|
-| `squad_matches` | `Nullable(UInt16)` | Club matches with player statistics, from the first to the last match of the season that lists the player, summed over clubs |
-| `matches_out_of_squad` | `Nullable(UInt16)` | Those matches that do not list the player. Not a measure of injuries: only 12% to 33% are confirmed as injuries. `NULL`, like `squad_matches`, for a player listed in a single match |
+| `squad_matches` | `Nullable(UInt16)` | Club matches with lineups, from the first to the last match of the season that lists the player in the lineups or the player statistics, summed over clubs |
+| `matches_out_of_squad` | `Nullable(UInt16)` | Those matches that list the player in neither, as the statistics of 2015 to 2019 lack most substitutes. Not a measure of injuries: only 12% to 33% are confirmed as injuries. `NULL`, like `squad_matches`, for a player listed in a single match |
 | `suspension_matches_missed` | `Nullable(UInt16)` | `/injuries` rows of type `Missing Fixture` with reason `Red Card`, `Yellow Cards` or `Suspended`. `NULL` for league seasons without `/injuries` data |
 
 ### Context and score
