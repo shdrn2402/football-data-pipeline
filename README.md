@@ -9,6 +9,8 @@
 
 An end-to-end Data Engineering ELT pipeline designed to extract football sports statistics from API-Sports, store raw JSON payloads into an AWS S3 Data Lake, and automate batch execution workflows with Apache Airflow.
 
+> 🤖 **Built with AI assistance.** The codebase was written with [Claude Code](https://claude.com/claude-code). I set the goals, took part in the architecture decisions, and reviewed and merged the changes.
+
 >💡 Project Background:
 >This project is inspired by the DataTalks.Club Data Engineering Zoomcamp, but completely re-engineered around a live external sports domain instead of the default NYC Taxi dataset.
 >It features a custom CLI-based ingestion tool with pagination and API rate-limiting, optimized container packaging using Astral uv for fast dependency management executed under an unprivileged user, and fully automated cloud infrastructure provisioned via Terraform with remote S3 state storage and native S3 state locking.
