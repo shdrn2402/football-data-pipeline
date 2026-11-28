@@ -59,8 +59,8 @@ def test_players_snapshot_and_result_share_the_filters(monkeypatch, team_id, par
     run(make_config(), team_id=team_id)
 
     suffix = f"league_id=88/season=2023{partition}/date=2026-11-27/data.json"
-    assert log["read"] == [f"raw/facts/players_statistics/{suffix}"]
-    assert list(log["uploads"]) == [f"raw/facts/sidelined/{suffix}"]
+    assert log["read"] == [f"raw/api_football/players_statistics/{suffix}"]
+    assert list(log["uploads"]) == [f"raw/api_football/sidelined/{suffix}"]
 
 
 def test_players_are_requested_once_each_in_batches_into_one_snapshot(monkeypatch):
@@ -145,11 +145,11 @@ def test_the_latest_players_snapshot_up_to_the_date_is_read(monkeypatch):
 
     suffix = "league_id=88/season=2023"
     assert log["read"] == [
-        f"raw/facts/players_statistics/{suffix}/date=2026-11-23/data.json"
+        f"raw/api_football/players_statistics/{suffix}/date=2026-11-23/data.json"
     ]
     # The result keeps the date of the run.
     assert list(log["uploads"]) == [
-        f"raw/facts/sidelined/{suffix}/date=2026-11-27/data.json"
+        f"raw/api_football/sidelined/{suffix}/date=2026-11-27/data.json"
     ]
 
 

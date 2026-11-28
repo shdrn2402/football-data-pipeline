@@ -18,7 +18,7 @@ def make_config(**settings):
 
 
 def key_of(fixture_id):
-    return f"raw/facts/match_details/fixture_id={fixture_id}/data.json"
+    return f"raw/api_football/match_details/fixture_id={fixture_id}/data.json"
 
 
 def details(fixture_id, **sections):
@@ -86,7 +86,7 @@ def test_only_finished_matches_that_are_not_stored_are_requested(monkeypatch):
     run(make_config())
 
     assert log["read"] == [
-        "raw/facts/fixtures/league_id=88/season=2023/date=2026-11-27/data.json"
+        "raw/api_football/fixtures/league_id=88/season=2023/date=2026-11-27/data.json"
     ]
     assert log["requests"] == [{"id": 1}, {"id": 3}, {"id": 6}]
     assert list(log["uploads"]) == [key_of(1), key_of(3), key_of(6)]
