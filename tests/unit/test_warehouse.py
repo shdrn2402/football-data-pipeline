@@ -14,7 +14,7 @@ from football_pipeline.warehouse import clickhouse
         None,  # the template of the real config
         "another/layout/{league}/{season}/date={snapshot_date}",
         # Ingestion appends a filter the template lacks, so the URL must too.
-        "raw/facts/fixtures/league_id={league}/date={snapshot_date}",
+        "raw/api_football/fixtures/league_id={league}/date={snapshot_date}",
     ],
 )
 def test_build_fixtures_s3_url_matches_ingestion_key(monkeypatch, tmp_path, template):
@@ -101,7 +101,7 @@ def test_only_new_or_changed_match_objects_are_loaded(monkeypatch):
     def modified(second):
         return datetime.fromtimestamp(second, UTC)
 
-    prefix = "raw/facts/match_details/fixture_id="
+    prefix = "raw/api_football/match_details/fixture_id="
     monkeypatch.setenv("AWS_S3_LANDING_BUCKET_NAME", "test-bucket")
     monkeypatch.setattr(
         clickhouse,

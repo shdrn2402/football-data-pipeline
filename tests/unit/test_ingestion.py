@@ -37,7 +37,7 @@ def test_fixtures_request_covers_whole_season(monkeypatch):
     assert captured["query_params"] == {"league": 39, "season": 2023}
     assert (
         captured["s3_key"]
-        == "raw/facts/fixtures/league_id=39/season=2023/date=2026-11-07/data.json"
+        == "raw/api_football/fixtures/league_id=39/season=2023/date=2026-11-07/data.json"
     )
 
 
@@ -106,41 +106,41 @@ def test_empty_response_is_uploaded_only_if_allowed(
         (
             "fixtures",
             {"team_id": 33},
-            "raw/facts/fixtures/league_id=39/season=2023/team_id=33/date=2026-11-07",
+            "raw/api_football/fixtures/league_id=39/season=2023/team_id=33/date=2026-11-07",
         ),
         (
             "standings",
             {"team_id": 33},
-            "raw/facts/standings/league_id=39/season=2023/team_id=33/date=2026-11-07",
+            "raw/api_football/standings/league_id=39/season=2023/team_id=33/date=2026-11-07",
         ),
         (
             "players_statistics",
             {"team_id": 33, "player_id": 276},
             (
-                "raw/facts/players_statistics/league_id=39/season=2023/"
+                "raw/api_football/players_statistics/league_id=39/season=2023/"
                 "team_id=33/player_id=276/date=2026-11-07"
             ),
         ),
         (
             "fixtures_events",
             {"fixture_id": 1035037, "player_id": 276},
-            "raw/facts/fixtures_events/fixture_id=1035037/player_id=276",
+            "raw/api_football/fixtures_events/fixture_id=1035037/player_id=276",
         ),
         (
             "transfers",
             {"team_id": 33},
-            "raw/facts/transfers/team_id=33/date=2026-11-07",
+            "raw/api_football/transfers/team_id=33/date=2026-11-07",
         ),
         (
             "transfers",
             {"player_id": 276},
-            "raw/facts/transfers/player_id=276/date=2026-11-07",
+            "raw/api_football/transfers/player_id=276/date=2026-11-07",
         ),
         (
             "teams_statistics",
             {"team_id": 33},
             (
-                "raw/facts/teams_statistics/league_id=39/season=2023/"
+                "raw/api_football/teams_statistics/league_id=39/season=2023/"
                 "team_id=33/date=2026-11-07"
             ),
         ),
