@@ -285,6 +285,26 @@ The [repository](https://github.com/dcaribou/transfermarkt-datasets) README link
 
 A value counts if it is at most a year old at the end of June; the next one must be later than the first cut-off. About 7% of the player seasons matched on the weakest rule, whose accuracy is not checked yet.
 
+#### Check of the matches
+
+`stg_transfermarkt_matches` applies the three rules to every profile. They were first checked as measured above (2026-11-28). As a check that does not use names, a player season of a matched player (450 minutes or more, 2015 to 2025) agrees if a valuation of that season, July to June, names a club of the player in API-Football. The club names of a team are those seen in at least 3 player seasons and 5% of its most frequent name among full name matches.
+
+| Rule | Player seasons with valuations | Club agrees | Players never agreeing |
+|---|---|---|---|
+| full name | 7825 | 99.1% | 21 of 3235 |
+| name within full name | 4500 | 98.0% | 29 of 1806 |
+| only matching surname | 1074 | 96.6% | 8 of 392 |
+
+Surname matches paired with another surname match's player agree in 1% of cases, so agreement is informative. Of the 8 surname players who never agree, 6 are the same footballer, whose valuations name another club (such as the parent club of a loan), and 2 are wrong: another player born the same day, matched by a shared surname or by the suffix `Júnior`. Several of our players share one Transfermarkt player in 25 cases, mostly split IDs; the surname rule also gave one twin the other's record.
+
+Changed after this check, reviewed on 2026-11-28; the table above predates the change:
+
+- A suffix (`Junior`, `Jr`, `Filho`, `Neto`, `Sobrinho`) is not a shared surname.
+- A surname match is dropped if a stronger rule gives the same Transfermarkt player to someone else.
+- Reviewed wrong pairs are listed in the seed `transfermarkt_match_rejections`, and reviewed right pairs that the rules miss in `transfermarkt_match_overrides` (rule `reviewed`).
+
+The rule changes and the rejection removed 10 matches and added none. One removed match was right: `Deni Júnior` is Denilson Pereira Junior, whose clubs agree, so it is restored as a reviewed pair, giving 9611 matches. Another removed one is a split ID of a matched player (Jørgen Strand Larsen).
+
 #### Decision
 
 Use the dataset for this non-commercial study project:
