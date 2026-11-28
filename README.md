@@ -331,6 +331,15 @@ Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for
 
 A reloaded match replaces all its rows, because `ReplacingMergeTree` alone would keep a player removed by a correction. The API sends `null` instead of zero for a player who played, so counting statistics become `0` for players with minutes in a match that has statistics, and stay `NULL` otherwise.
 
+### Market values
+Market values come from the open [transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets), built from Transfermarkt data and used here for a non-commercial study. The files stay in the private bucket and are not part of this repository. Its updates are paused (data to 2026-07-06), so no DAG loads it:
+```bash
+uv run football-transfermarkt --snapshot-date <date>               # dataset files -> S3, unchanged
+uv run football-warehouse load-transfermarkt --snapshot-date <date>  # S3 -> raw
+uv run football-warehouse build-transfermarkt-staging              # staging and player matches
+```
+`stg_players` must be built first. `stg_transfermarkt_matches` links the players of both sources by date of birth and name and keeps the rule that matched them ([specification](docs/scouting_mart_spec.md#market-value-source)).
+
 ---
 
 ## 🎯 Scouting Mart

@@ -16,7 +16,7 @@ RUN_INTEGRATION_TESTS=1 uv run pytest tests/integration   # dbt models; needs a 
 
 Single test: `uv run pytest tests/unit/test_warehouse.py::test_load_fixtures_fails_on_empty_snapshot`
 
-Two console scripts (defined in `pyproject.toml`):
+Console scripts (defined in `pyproject.toml`):
 
 ```bash
 uv run football-pipeline --endpoint fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08   # API -> S3
@@ -46,6 +46,8 @@ ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → Cl
 - `ingestion.py` builds a superset of args, then filters by `allowed_params`. E.g. `fixtures` does not allow `date`, so it always fetches the whole season.
 - Every S3 object is a `DataEnvelope`: `{"_metadata": {ingested_at, source, endpoint, params, snapshot_date}, "payload": <raw API response>}`, written to `<s3_template>/data.json`. Objects written before the rename in #62 hold the snapshot date under an older metadata key; nothing reads it.
 - `date=` in S3 paths is the **snapshot date** (date of the extraction run; `_metadata.ingested_at` is the actual time), not the match date; all snapshots are kept.
+
+**Market values** — `football-transfermarkt` (`services/transfermarkt.py`) copies the files of the paused transfermarkt-datasets unchanged to `raw/transfermarkt/`, all or nothing (`transfermarkt` in the config); loaded by hand, no DAG. `load-transfermarkt` and `build-transfermarkt-staging` build `stg_transfermarkt_*` from the latest snapshot; `stg_transfermarkt_matches` links players by birth date and name; add a row to the seeds `transfermarkt_match_rejections` or `transfermarkt_match_overrides` only for a pair the user has reviewed. Loads need `use_hive_partitioning = 0`, or the `date=` of the key replaces the file column `date`. Never commit the files; never load their current or highest values.
 
 **Warehouse (`football-warehouse`)** — `warehouse/clickhouse.py` talks to ClickHouse over the HTTP interface with plain `requests` (no driver).
 - Staging is a dbt project in `warehouse/dbt/`; dbt owns the staging tables. `build-staging` builds `stg_fixtures` from one snapshot passed as dbt vars (incremental `append`, `full_refresh=false`). `build-player-staging` builds the player models from the whole raw tables.
