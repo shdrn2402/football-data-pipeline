@@ -49,7 +49,7 @@ flowchart TD
 * **Infrastructure as Code (IaC):** AWS S3 landing bucket and scoped IAM ingestion policies managed via **Terraform** (AWS provider ~> 6.0) with remote state in S3 and native S3 state locking. Both buckets are versioned and cannot be destroyed while they hold objects.
 * **Resilient Ingestion Engine (`src/`):** Parameterized CLI built with `click` and `requests`. Features automated pagination, rate-limit sleep windows, dynamic S3 folder partitioning from per-endpoint templates (e.g. `league_id / season / date`), and structured logging.
 * **Orchestration Layer:** **Apache Airflow 3.3.2** in a Docker Compose stack with a PostgreSQL 18 metadata database; every task runs the project image.
-* **Local Data Warehouse:** **ClickHouse 26.8 LTS** included in the stack, with persistent volumes and a health check. The Airflow DAGs `football_dimensions` and `football_facts` load players, matches, absences and injuries of the tracked leagues into raw tables and build staging with **dbt**.
+* **Local Data Warehouse:** **ClickHouse 26.8 LTS** included in the stack, with persistent volumes and a health check. The Airflow DAGs `football_dimensions` and `football_facts` load players, matches and injuries of the tracked leagues into raw tables, and build staging and the scouting mart with **dbt**.
 * **Secure & Fast Containerization:** Lightweight Docker images leveraging Astral `uv` for sub-second dependency resolution, running under an unprivileged user (`ingest_user`) for container security.
 
 ---
@@ -199,6 +199,12 @@ uv run football-pipeline --endpoint sidelined --league-id 88 --season 2023 --tea
 ```
 `sidelined` reads the latest players snapshot up to its `--snapshot-date` (default: today).
 
+The DAGs do not load absence periods, as no mart field uses them since the [availability assessment](docs/availability_assessment.md). To refresh them by hand, for example to repeat the assessment, run the command above for a league season and then:
+```bash
+uv run football-warehouse load-player-snapshot --dataset sidelined --league-id 88 --season 2023 --snapshot-date <date>
+uv run football-warehouse build-player-staging
+```
+
 Or run the ingestion inside the Docker container:
 ```bash
 docker run --rm --env-file .env football-pipeline:latest football-pipeline --endpoint leagues --league-id 39
@@ -210,9 +216,9 @@ Both DAGs load one season of the leagues listed under `tracked` in `configs/conf
 | DAG | Loads | Schedule |
 | :--- | :--- | :--- |
 | `football_dimensions` | player profiles, which change rarely | Mondays 05:00 UTC |
-| `football_facts` | fixtures, match details, absence periods and injuries | daily 06:00 UTC |
+| `football_facts` | fixtures, match details and injuries; rebuilds the scouting mart | daily 06:00 UTC |
 
-The split follows how often the data changes: profiles cost requests on every run but gain little from a daily refresh. `football_facts` asks for the absences of the players in the latest profile snapshot, so **run `football_dimensions` first** for a new setup or season. A newcomer may lack a profile until the next dimensions run; a data test warns about it.
+The split follows how often the data changes: profiles cost requests on every run but gain little from a daily refresh. Player ages and nationalities come from the profiles, so **run `football_dimensions` first** for a new setup or season. A newcomer may lack a profile until the next dimensions run; a data test warns about it.
 
 For matches, one algorithm serves finished and ongoing seasons: it downloads what is missing, plus the matches of the last `refresh_days` days, as the source corrects details late.
 
@@ -229,9 +235,9 @@ Both DAGs are created paused. Unpausing one schedules it for `ongoing_season`; k
 Each stage is a task group mapped over the leagues. API stages share a one-slot pool, as they share one rate limit; warehouse stages share another, so dbt builds never overlap, even between the two DAGs:
 
 * `football_dimensions`: `extract_players` → `load_players` → `build_players_staging`
-* `football_facts`: `extract_fixtures` → `extract_match_details` → `extract_sidelined` → `extract_injuries` → `load_fixtures` → `build_fixtures_staging` → `load_match_details` → `load_sidelined` → `load_injuries` → `build_player_staging`
+* `football_facts`: `extract_fixtures` → `extract_match_details` → `extract_injuries` → `load_fixtures` → `build_fixtures_staging` → `load_match_details` → `load_injuries` → `build_player_staging` → `build_mart`
 
-**Replay.** Fixture lists, players, absences and injuries are stored per snapshot date, so the changes of a season can be replayed without a paid plan: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
+**Replay.** Fixture lists, players and injuries are stored per snapshot date, so the changes of a season can be replayed without a paid plan: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
 
 Set `API_DELAY_SECONDS` in `.env` to match your plan (about `0.5` for 300 requests per minute).
 
@@ -310,7 +316,7 @@ uv run football-warehouse load-player-snapshot --dataset sidelined --league-id 8
 uv run football-warehouse load-player-snapshot --dataset injuries  --league-id 88 --season 2023 --snapshot-date 2026-11-08
 uv run football-warehouse build-player-staging
 ```
-Add `--team-id` for a snapshot of one team. The DAGs run these steps; `football_dimensions` uses `build-player-staging --profiles-only`.
+Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for `sidelined`; `football_dimensions` uses `build-player-staging --profiles-only`.
 
 | Staging table | One row per | Rebuilt |
 | :--- | :--- | :--- |
@@ -329,7 +335,7 @@ A reloaded match replaces all its rows, because `ReplacingMergeTree` alone would
 
 ## 🎯 Scouting Mart
 
-`dm_scouting_efficiency` holds one row per player and season: playing time, rates per 90 minutes, discipline, squad presence and an efficiency index that ranks a player against those of the same league, season and position ([specification](docs/scouting_mart_spec.md)). Build it after the staging models:
+`dm_scouting_efficiency` holds one row per player and season: playing time, rates per 90 minutes, discipline, squad presence and an efficiency index that ranks a player against those of the same league, season and position ([specification](docs/scouting_mart_spec.md)). `football_facts` rebuilds it at the end of every run; by hand, build it after the staging models:
 ```bash
 uv run football-warehouse build-mart
 ```
