@@ -56,6 +56,13 @@ def test_profiles_are_loaded_only_by_the_dimensions_run():
     assert dimensions()["build_players_staging"][0].endswith("--profiles-only")
 
 
+def test_the_facts_run_ends_with_the_mart_and_skips_absence_periods():
+    result = facts()
+
+    assert not [name for name in result if "sidelined" in name]
+    assert result["build_mart"] == ["/app/.venv/bin/football-warehouse build-mart"]
+
+
 def test_as_of_date_limits_only_the_match_details():
     result = facts(as_of_date="2026-09-01", league_ids=[88])
 
@@ -98,7 +105,6 @@ def test_every_command_is_accepted_by_its_cli(monkeypatch):
     for name in (
         "run_ingestion_pipeline",
         "run_match_details_pipeline",
-        "run_sidelined_pipeline",
     ):
         monkeypatch.setattr(cli, name, lambda **kwargs: None)
     results = [facts(as_of_date="2026-09-01"), dimensions()]
