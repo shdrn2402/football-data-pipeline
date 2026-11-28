@@ -71,3 +71,30 @@ CREATE TABLE IF NOT EXISTS raw_injuries
 ENGINE = ReplacingMergeTree(ingested_at)
 PARTITION BY (league_id, season)
 ORDER BY (league_id, season, snapshot_date, fixture_id, player_id);
+
+-- One row per player of a transfermarkt-datasets snapshot, values as in the file.
+-- Current and highest market values are not loaded: they would leak the future.
+CREATE TABLE IF NOT EXISTS raw_transfermarkt_players
+(
+    snapshot_date Date,
+    player_id UInt64,
+    ingested_at DateTime('UTC'),
+    name String,
+    date_of_birth String,
+    country_of_citizenship String
+)
+ENGINE = ReplacingMergeTree(ingested_at)
+ORDER BY (snapshot_date, player_id);
+
+-- One row per player and valuation date of a transfermarkt-datasets snapshot.
+CREATE TABLE IF NOT EXISTS raw_transfermarkt_player_valuations
+(
+    snapshot_date Date,
+    player_id UInt64,
+    date String,
+    ingested_at DateTime('UTC'),
+    market_value_in_eur String,
+    current_club_name String
+)
+ENGINE = ReplacingMergeTree(ingested_at)
+ORDER BY (snapshot_date, player_id, date);

@@ -7,11 +7,13 @@ from football_pipeline.warehouse.clickhouse import (
     load_fixtures,
     load_match_details,
     load_player_snapshot,
+    load_transfermarkt,
 )
 from football_pipeline.warehouse.transform import (
     build_mart,
     build_player_staging,
     build_staging,
+    build_transfermarkt_staging,
 )
 
 
@@ -64,6 +66,19 @@ def load_player_snapshot_command(
 def build_player_staging_command(profiles_only: bool) -> None:
     """Builds the dbt player staging models and tests them."""
     build_player_staging(profiles_only)
+
+
+@cli.command("load-transfermarkt")
+@click.option("--snapshot-date", required=True, type=str, help="Snapshot date.")
+def load_transfermarkt_command(snapshot_date: str) -> None:
+    """Loads one transfermarkt-datasets snapshot into its raw tables."""
+    load_transfermarkt(snapshot_date)
+
+
+@cli.command("build-transfermarkt-staging")
+def build_transfermarkt_staging_command() -> None:
+    """Builds market value staging, matches the players and tests both."""
+    build_transfermarkt_staging()
 
 
 @cli.command("build-mart")

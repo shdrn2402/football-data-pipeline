@@ -199,6 +199,33 @@ def load_match_details() -> None:
     logger.info(f"Loaded {len(changed)} new or changed matches.")
 
 
+def load_transfermarkt(snapshot_date: str) -> None:
+    """Replaces one transfermarkt-datasets snapshot in its raw tables.
+
+    Raises:
+        ValueError: If a file loaded no rows.
+    """
+    source = read_config()["transfermarkt"]
+    snapshot = {"snapshot_date": snapshot_date}
+    run_sql_file("create_tables.sql")
+    for dataset in source["datasets"]:
+        s3_url = build_s3_url(
+            source["s3_template"].format(dataset=dataset, snapshot_date=snapshot_date)
+        )
+        table = f"raw_transfermarkt_{dataset}"
+        snapshot_filter = "snapshot_date = {snapshot_date:Date}"
+        execute(f"DELETE FROM {table} WHERE {snapshot_filter}", snapshot)
+        load_raw_snapshot({**snapshot, "s3_url": s3_url}, f"load_{table}.sql")
+        loaded = int(
+            execute(
+                f"SELECT count() FROM {table} FINAL WHERE {snapshot_filter}", snapshot
+            )
+        )
+        if loaded == 0:
+            raise ValueError(f"No rows found in {s3_url}. Check the download step.")
+        logger.info(f"{table} holds {loaded} rows of the snapshot.")
+
+
 def load_player_snapshot(
     dataset: str,
     league_id: int,
