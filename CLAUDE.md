@@ -33,7 +33,7 @@ docker compose --env-file .env -f orchestration/airflow/compose.yaml up -d
 
 ## Architecture
 
-ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → ClickHouse (raw → staging; the scouting mart is planned). Infra in `terraform/` (S3 bucket, IAM) with remote state from `terraform-backend/`.
+ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → ClickHouse (raw → staging → scouting mart). Infra in `terraform/` (S3 bucket, IAM) with remote state from `terraform-backend/`.
 
 **Ingestion (`football-pipeline`)** — `cli.py` → `services/ingestion.py` → `extractors/football_api.py` (pagination, rate-limit sleep) → `domain/schemas.py` → `storage/s3.py`.
 - Endpoints are data-driven by `configs/config.yaml`: each entry has `path`, `allowed_params` (whitelist of query params actually sent) and `s3_template` (S3 key layout, `raw/<source>/<endpoint>/...`; raw mirrors the source and is not split into facts and dimensions). The CLI takes the endpoint names from the config, so adding an endpoint means adding a config entry. `allowed_params` may only list parameters that `ingestion.py` can build (covered by a test).

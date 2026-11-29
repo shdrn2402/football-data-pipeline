@@ -252,7 +252,7 @@ ORDER BY season, league_id;
 ```
 
 ### Runs and loaded data
-Captured on 2026-11-28; times in Airflow are shown as UTC+2.
+Captured on 2026-11-28 unless a caption gives another date; times in Airflow are shown as UTC+2.
 
 Seasons 2015 to 2026 were loaded one run per season. These runs used the earlier single DAG, `football_incremental_elt`, before it was split into the two DAGs above. `repeat_2023` loaded a season a second time and wrote no match objects.
 
@@ -266,9 +266,9 @@ Both DAGs enabled, with their schedules and next runs:
 
 ![Dimension and fact DAGs](docs/screenshots/airflow_2026-11-28_dags.png)
 
-The first scheduled run of `football_facts`: stages run one after another, most of them mapped over the leagues. The `build_team_points` row belongs to earlier test runs, made before that step was removed:
+A scheduled run of `football_facts` on 2026-11-29: every stage is a task group, the stages run one after another, and all succeeded on the first try:
 
-![Scheduled run of the facts DAG](docs/screenshots/airflow_2026-11-28_facts_run.png)
+![Scheduled run of the facts DAG](docs/screenshots/airflow_2026-11-29_facts_run.png)
 
 Player match rows by season and league (40 EFL Championship, 88 Eredivisie, 94 Liga Portugal, 144 Belgian Pro League, which has player statistics from 2020). Not every low count is the same gap: in the Belgian Pro League in 2020 the source has no player statistics for 244 of 332 finished matches, while in Eredivisie 2019 74 matches were cancelled:
 
@@ -278,7 +278,7 @@ Player match rows by season and league (40 EFL Championship, 88 Eredivisie, 94 L
 
 ## 🗄 ClickHouse Data Model
 
-**Layers.** Raw keeps the API responses as they came, in S3 under `raw/<source>/<endpoint>/...` and in `raw_*` tables. Staging parses, types and deduplicates them, one table per entity; this is where facts such as `stg_player_matches` and dimensions such as `stg_players` appear. The planned scouting mart is one wide table per player and season. Raw is organized by source, as one response can hold both facts and dimensions: player profiles come with `players_statistics`.
+**Layers.** Raw keeps the API responses as they came, in S3 under `raw/<source>/<endpoint>/...` and in `raw_*` tables. Staging parses, types and deduplicates them, one table per entity; this is where facts such as `stg_player_matches` and dimensions such as `stg_players` appear. The scouting mart is one wide table per player and season. Raw is organized by source, as one response can hold both facts and dimensions: player profiles come with `players_statistics`.
 
 Each S3 path contains `date=<snapshot date>`, the date of the extraction run rather than the day a match was played. It is normally the day the data was extracted; a catch-up run or a manual `--snapshot-date` can differ, and `_metadata.ingested_at` keeps the actual time. Every snapshot of a season stays in S3, and ClickHouse resolves them to one row per match.
 
@@ -363,7 +363,7 @@ uv run football-warehouse backtest   # needs the mart with market values
 
 ## 🔍 Source Data Limitations
 
-API-Football is a live source with gaps. These findings are **preliminary**: the first rows were measured on the free plan, mostly on samples from the 2023 season, and the rows marked 2026 or full season on the data loaded with a paid plan. They are re-checked as data arrives, and the decisions may change. They shape the planned scouting mart ([specification](docs/scouting_mart_spec.md)).
+API-Football is a live source with gaps. These findings are **preliminary**: the first rows were measured on the free plan, mostly on samples from the 2023 season, and the rows marked 2026 or full season on the data loaded with a paid plan. They are re-checked as data arrives, and the decisions may change. They shape the scouting mart ([specification](docs/scouting_mart_spec.md)).
 
 | Finding | Decision |
 |---|---|
