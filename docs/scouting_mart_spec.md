@@ -131,7 +131,7 @@ Values are `NULL` for a player without a match in `stg_transfermarkt_matches`, a
 
 ### Efficiency index
 
-**The weights are a subjective expert choice. They were not derived from data or validated before this version**, and they stay fixed for the backtest. #83 learns weights from data and #84 predicts market values; their results are to be reported next to this version, whatever they show.
+**The weights are a subjective expert choice. They were not derived from data or validated before this version**, and they stay fixed for the backtest. #84 predicts market values; its results are to be reported next to this version, whatever they show.
 
 Players with at least 450 minutes are compared with the players of the same season, primary league and position. Each metric becomes the share of that group ranked below (0 to 100, 50 for a group of one). A metric group is the mean of its available metrics.
 
@@ -152,6 +152,17 @@ Players with at least 450 minutes are compared with the players of the same seas
 **Comparability across seasons is limited.** Recorded on 2026-11-28: interceptions and blocks are missing in 2015-2017, pass accuracy in 2015-2019, duels in part of 2019 and blocks in 2020. All metrics of the index are recorded from 2021.
 
 **Season scope of backtests and models**, decided on 2026-11-28 before any backtest result: raw, staging and the mart keep every season. The main evaluation uses seasons with `index_metrics_complete`, 2021 to 2024 for those with a next season value. 2015 to 2018 are an additional check, reported with this caveat. 2019 and 2020 stay excluded as pandemic seasons.
+
+#### Why the weights are not learned from data
+
+#83 planned to learn the weights from team matches: the statistics of a team's players against its expected goals (xG). It was dropped on 2026-11-29, while the task was being defined. **No model was trained**, so this is a judgement about the design, not a result.
+
+- **Team, not player:** the sources of the pipeline have xG for teams only. What goes with a high team total need not describe a good player.
+- **Metrics that cannot be features:** goals, assists, rating, saves and goals conceded are outcomes of the chances that xG measures, or follow from them. The index groups built on them carry from 25% (defenders) to 90% (goalkeepers) of the weight, and none of it could be learned.
+- **Linked by definition:** shots on target and key passes are tied to xG, which is computed from shots, so a large weight for them would prove nothing.
+- **Defence:** tackles, interceptions and blocks depend on the course of a match, as a team without the ball makes more of them.
+
+Team xG stays staged in `stg_team_matches`; the mart does not use it.
 
 ### Ranking with squad presence
 

@@ -357,7 +357,7 @@ uv run football-warehouse build-mart
 uv run football-warehouse backtest   # needs the mart with market values
 ```
 
-> **The index weights are subjective.** They are an expert choice made before any test against outcomes, not derived from data. Planned next: weights learned from team expected goals ([#83](https://github.com/shdrn2402/football-data-pipeline/issues/83)) and a model of next season market value ([#84](https://github.com/shdrn2402/football-data-pipeline/issues/84)). Their results will be reported next to this version, whatever they show.
+> **The index weights are subjective.** They are an expert choice made before any test against outcomes, not derived from data. Learning them from team expected goals ([#83](https://github.com/shdrn2402/football-data-pipeline/issues/83)) was dropped before any training, as [the data cannot answer that question](docs/scouting_mart_spec.md#why-the-weights-are-not-learned-from-data). Planned next: a model of next season market value ([#84](https://github.com/shdrn2402/football-data-pipeline/issues/84)). Its results will be reported next to this version, whatever they show.
 
 ---
 
@@ -391,5 +391,5 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 - [x] Fixtures staging built with dbt, with data tests
 - [x] Player match staging and scouting mart with dbt
 - [x] Market values and a backtest of the efficiency index
-- [ ] Index weights learned from data, and a market value model
+- [ ] Market value model
 - [ ] Interactive analytical dashboard (Metabase or Superset)
