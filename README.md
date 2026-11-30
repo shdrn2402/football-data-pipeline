@@ -270,6 +270,10 @@ A scheduled run of `football_facts` on 2026-11-29: every stage is a task group, 
 
 ![Scheduled run of the facts DAG](docs/screenshots/airflow_2026-11-29_facts_run.png)
 
+Incremental loading in the live season: the log of `extract_match_details` for EFL Championship in the scheduled run of 2026-11-30. Of 216 finished matches, 1 was not stored yet and 11 recent ones were downloaded again for late corrections, so the run requested 12 matches instead of the whole season:
+
+![Log of an incremental download of match details](docs/screenshots/airflow_2026-11-30_match_details_log.png)
+
 Player match rows by season and league (40 EFL Championship, 88 Eredivisie, 94 Liga Portugal, 144 Belgian Pro League, which has player statistics from 2020). Not every low count is the same gap: in the Belgian Pro League in 2020 the source has no player statistics for 244 of 332 finished matches, while in Eredivisie 2019 74 matches were cancelled:
 
 ![Loaded player matches by season and league](docs/screenshots/clickhouse_2026-11-28_coverage.png)
