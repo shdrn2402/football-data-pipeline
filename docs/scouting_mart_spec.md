@@ -363,6 +363,47 @@ Fixed on 2026-11-28, before any value was compared with the index. The question:
 
 **Secondary measures**, with no threshold: the median relative growth of both groups, and the rank correlation of `position_percentile` with relative growth.
 
+### Market value model
+
+#84.
+
+**Question:** do the statistics of a player predict the change of their market value better than price, age, position and league alone? The scope is one linear regression, with no search over other models, and the result is recorded whatever it is.
+
+**Target:** `ln(next_season_market_value_eur / market_value_eur)`. A doubling and a halving have the same size with opposite signs, whatever the price.
+
+**Players:** eligible (450 minutes), with both market values and with every feature and the efficiency index known. Goalkeepers are excluded: the features do not describe their play, and there are too few of them for a model of their own. The main evaluation trains and tests on the Eredivisie, Liga Portugal and the Belgian Pro League: 954 player seasons in 2021, 869 in 2022, 771 in 2023 and 935 in 2024 (counted on 2026-11-30). The Championship is reported separately, as its values are missing often and possibly not at random: its models and baselines are trained on its own earlier seasons and tested on it, with the same time split. A model of the three leagues is not applied to it, as the effect of an unseen league is unknown.
+
+**Features:** logarithm of `market_value_eur`, `age_at_season_start`, `primary_position`, `primary_league_id`, `total_minutes_played`, `goal_involvement_per_90`, `key_passes_per_90`, `tackles_per_90`, `interceptions_per_90`, `avg_rating`, `shots_on_per_90`, `dribbles_success_per_90`, `blocks_per_90`, `duels_won_per_90`, `pass_accuracy_pct`. Position and league enter as indicator variables. Nothing derived from the next value is a feature, and neither is the efficiency index.
+
+**Training set:** the dbt model `dm_value_training` selects these player seasons from the mart and computes the target. It holds no next value, and is rebuilt with the mart.
+
+**Time split:** cross-validation by time with a growing window. A next value is known a year after the features, so only earlier seasons are used for training.
+
+| Train | Test |
+|---|---|
+| 2021 | 2022 |
+| 2021, 2022 | 2023 |
+| 2021 to 2023 | 2024 |
+
+It only evaluates: no feature, setting or model is chosen by its result.
+
+**Baselines**, trained and tested on the same players: an unchanged value (a prediction of 0); the value and age baseline, least squares on the logarithm of the current value, age, position and league; the index baseline, the same with `efficiency_index` added. Position and league enter them as in the model.
+
+**Error:** RMSE of the target, the quantity least squares minimizes. Mean absolute error is reported without a verdict.
+
+**Success**, all four:
+
+1. The RMSE pooled over the three tests is at least 3% below that of the value and age baseline. The 3% is a judgement, not derived from data.
+2. The 95% interval of this gain lies above zero: a percentile bootstrap that resamples players with all their seasons, 10000 resamples with a fixed seed, without refitting the models.
+3. The gain is positive in each of the three tests.
+4. The pooled RMSE is below that of the unchanged value and of the index baseline.
+
+**Reported without a verdict:** the results by price group (below 200k, 200k to 500k, 500k to 1.5m, from 1.5m euros) and for the Championship, the share of players without a next value, and whether the top fifth of predicted growth in each league season grew more often than the rest.
+
+**Known limits:** one weight per feature for all positions, only three tests, and players without a next value are left out. The feature set was revised after an earlier evaluation on the same test seasons.
+
+A forecast for the players of season 2025 is optional. It cannot be verified, as their next values are not in the loaded dataset.
+
 ## 7. Open questions
 
 To verify on data before the related fields are implemented:
