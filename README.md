@@ -357,7 +357,12 @@ uv run football-warehouse build-mart
 uv run football-warehouse backtest   # needs the mart with market values
 ```
 
-> **The index weights are subjective.** They are an expert choice made before any test against outcomes, not derived from data. Learning them from team expected goals ([#83](https://github.com/shdrn2402/football-data-pipeline/issues/83)) was dropped before any training, as [the data cannot answer that question](docs/scouting_mart_spec.md#why-the-weights-are-not-learned-from-data). Planned next: a model of next season market value ([#84](https://github.com/shdrn2402/football-data-pipeline/issues/84)). Its results will be reported next to this version, whatever they show.
+> **The index weights are subjective.** They are an expert choice made before any test against outcomes, not derived from data. Learning them from team expected goals ([#83](https://github.com/shdrn2402/football-data-pipeline/issues/83)) was dropped before any training, as [the data cannot answer that question](docs/scouting_mart_spec.md#why-the-weights-are-not-learned-from-data).
+
+**Market value model (experiment), 2022 to 2024.** A linear regression tested whether playing statistics predict the change of market value better than price, age, position and league. Its error was only **1.24% lower** (95% interval 0.28% to 2.17%), **short of the 3% threshold**. The feature set was revised after an earlier evaluation on the same seasons, so even this small gain may be optimistic. It does not show that the statistics are useful for scouting. Method, full results and limits: [docs/value_model.md](docs/value_model.md).
+```bash
+uv run football-warehouse value-model   # needs the mart with market values
+```
 
 ---
 
@@ -391,5 +396,5 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 - [x] Fixtures staging built with dbt, with data tests
 - [x] Player match staging and scouting mart with dbt
 - [x] Market values and a backtest of the efficiency index
-- [ ] Market value model
+- [x] Market value model
 - [ ] Interactive analytical dashboard (Metabase or Superset)
