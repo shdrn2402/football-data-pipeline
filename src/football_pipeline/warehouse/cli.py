@@ -1,6 +1,7 @@
 import click
 
 from football_pipeline.analysis.backtest import run_backtest
+from football_pipeline.analysis.value_model import run_value_model
 from football_pipeline.core.config import load_env
 from football_pipeline.core.logger import setup_logger
 from football_pipeline.warehouse.clickhouse import (
@@ -92,6 +93,12 @@ def build_mart_command() -> None:
 def backtest_command() -> None:
     """Compares the efficiency index of the mart with market value growth."""
     click.echo(run_backtest())
+
+
+@cli.command("value-model")
+def value_model_command() -> None:
+    """Trains the market value model and compares it with its baselines."""
+    click.echo(run_value_model())
 
 
 if __name__ == "__main__":

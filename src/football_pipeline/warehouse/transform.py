@@ -110,9 +110,15 @@ def build_mart() -> None:
 
     Market value staging is rebuilt with it, so players who got a profile since
     are matched. Without a loaded dataset it is empty and the values are NULL.
+    The training set of the market value model is rebuilt from the new mart.
     """
     run_sql_file("create_tables.sql")
     build_models(
-        ("position_weights", *TRANSFERMARKT_MODELS, "dm_scouting_efficiency"),
+        (
+            "position_weights",
+            *TRANSFERMARKT_MODELS,
+            "dm_scouting_efficiency",
+            "dm_value_training",
+        ),
         indirect_selection="cautious",
     )
