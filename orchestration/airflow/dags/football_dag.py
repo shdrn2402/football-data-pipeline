@@ -10,7 +10,9 @@ from pathlib import Path
 
 import yaml
 from airflow.providers.docker.operators.docker import DockerOperator
+from airflow.providers.slack.notifications.slack_webhook import SlackWebhookNotifier
 from airflow.sdk import Param, TaskGroup, get_current_context, task
+from football_alerts import CONNECTION_ID, MESSAGE, alerts_enabled
 
 CONFIG_PATH = os.environ.get(
     "FOOTBALL_CONFIG_PATH", "/opt/football/configs/config.yaml"
@@ -38,11 +40,17 @@ WAREHOUSE_ENV = {
     "CLICKHOUSE_DB": "{{ conn.clickhouse_conn.schema }}",
 }
 
-# Covers failures outside the request retries, such as S3 or the Docker daemon.
+# Retries cover failures outside the request retries, such as S3 or the Docker
+# daemon. The alert is sent only when a task has failed after them.
 DEFAULT_ARGS = {
     "retries": 2,
     "retry_delay": timedelta(minutes=2),
     "execution_timeout": timedelta(minutes=60),
+    "on_failure_callback": [
+        SlackWebhookNotifier(slack_webhook_conn_id=CONNECTION_ID, text=MESSAGE)
+    ]
+    if alerts_enabled(os.environ)
+    else [],
 }
 
 
