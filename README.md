@@ -274,6 +274,10 @@ Incremental loading in the live season: the log of `extract_match_details` for E
 
 ![Log of an incremental download of match details](docs/screenshots/airflow_2026-11-30_match_details_log.png)
 
+Replay from S3, checked on 2026-11-30: the stored snapshots of 2026-11-27 to 2026-11-30 and the match details were loaded into an empty database without calling the API. Season 2026 matched the working database in all four leagues:
+
+![Replayed and working databases side by side](docs/screenshots/clickhouse_2026-11-30_replay.png)
+
 Player match rows by season and league (40 EFL Championship, 88 Eredivisie, 94 Liga Portugal, 144 Belgian Pro League, which has player statistics from 2020). Not every low count is the same gap: in the Belgian Pro League in 2020 the source has no player statistics for 244 of 332 finished matches, while in Eredivisie 2019 74 matches were cancelled:
 
 ![Loaded player matches by season and league](docs/screenshots/clickhouse_2026-11-28_coverage.png)
