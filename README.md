@@ -241,6 +241,18 @@ Each stage is a task group mapped over the leagues. API stages share a one-slot 
 
 **Replay.** Fixture lists, players and injuries are stored per snapshot date, so the changes of a season can be replayed without a paid plan: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
 
+**Alerts.** A task that fails after its retries sends a message to Slack with the DAG, the task, the run time, the command and a link to the log; retries and successful runs send nothing. It is optional:
+
+1. Create a Slack app at <https://api.slack.com/apps>, activate **Incoming Webhooks** and add a webhook for a channel.
+2. Put its address in `.env` as `SLACK_WEBHOOK_URL`. It lets anyone write to the channel, so never commit it.
+3. Recreate the Airflow containers with the command of step 4.
+
+Without an address no alert is attempted. An alert is sent once and not repeated if Slack is unreachable, and nothing is sent while Airflow itself is down, so silence does not prove that runs succeed. The log link points to `localhost`.
+
+To test it, trigger `football_dimensions` with `replay` and a `snapshot_date` that has no snapshot, such as `2000-01-01`, for one league: `load_players` fails without calling the API. The message of such a test on 2026-12-01:
+
+![Slack alert about a failed task](docs/screenshots/slack_2026-12-01_alert.png)
+
 Set `API_DELAY_SECONDS` in `.env` to match your plan (about `0.5` for 300 requests per minute).
 
 Check the result in the ClickHouse SQL UI. It connects to the `default` database, so qualify tables with your `CLICKHOUSE_DB` (`clickhouse` in `env.example`):
