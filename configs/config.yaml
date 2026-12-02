@@ -99,10 +99,10 @@ api:
     match_details:
       path: "/fixtures"
       s3_template: "raw/api_football/match_details/fixture_id={fixture}"
-      # 1 sends "id" (free plan). 2 to 20 sends "ids" (paid plan).
+      # 1 sends "id". 2 to 20 sends "ids".
       batch_size: 20
-      # Protects the daily quota, enough for a whole league season. Use batch_size 1
-      # and about 10 on the free plan. Override with --max-fixtures.
+      # Protects the daily quota, enough for a whole league season. Override with
+      # --max-fixtures.
       max_fixtures_per_run: 1000
       # Stored matches played this many days back are downloaded again, as the
       # source adds and corrects details late. Override with --refresh-days.
@@ -142,9 +142,8 @@ api:
   headers:
     key_name: "x-apisports-key"
   limits:
-    # Pause between requests: 7 s fits the free plan (10 per minute).
-    # Override with API_DELAY_SECONDS for a paid plan.
-    delay_seconds: 7
+    # Pause between requests in seconds. Override with API_DELAY_SECONDS.
+    delay_seconds: 0.5
     # Temporary failures are retried after 15, 30 and 60 seconds.
     max_retries: 3
     retry_delay_seconds: 15

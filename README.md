@@ -195,9 +195,9 @@ Match details (events, lineups, team and player statistics) are downloaded for t
 ```bash
 uv run football-pipeline --endpoint match_details --league-id 39 --season 2023 --snapshot-date 2026-11-08 --max-fixtures 3
 ```
-Each match is stored as `raw/api_football/match_details/fixture_id=<id>/data.json`. Stored matches are skipped, so repeated runs continue the season. `--fixture-id` downloads one match again. `batch_size` in `configs/config.yaml` switches between one match per request (free plan) and up to 20 (paid plan).
+Each match is stored as `raw/api_football/match_details/fixture_id=<id>/data.json`. Stored matches are skipped, so repeated runs continue the season. `--fixture-id` downloads one match again. `batch_size` in `configs/config.yaml` switches between one match per request and up to 20.
 
-Player profiles (date of birth, nationality) come with `players_statistics`. `sidelined` then downloads the injury and suspension periods of those players, 20 per request. The free plan returns only 3 pages of players, so try it on one team:
+Player profiles (date of birth, nationality) come with `players_statistics`. `sidelined` then downloads the injury and suspension periods of those players, 20 per request. To try it on one team first:
 ```bash
 uv run football-pipeline --endpoint players_statistics --league-id 88 --season 2023 --team-id 194
 uv run football-pipeline --endpoint sidelined --league-id 88 --season 2023 --team-id 194
@@ -227,7 +227,7 @@ The split follows how often the data changes: profiles cost requests on every ru
 
 For matches, one algorithm serves finished and ongoing seasons: it downloads what is missing, plus the matches of the last `refresh_days` days, as the source corrects details late.
 
-Both DAGs are created paused. Unpausing one schedules it for `ongoing_season`; keep them paused when the API plan is not active. A run needs a paid plan: the free plan rejects match batches and returns only 3 pages of players.
+Both DAGs are created paused. Unpausing one schedules it for `ongoing_season`; keep them paused when the API plan is not active. A run needs an active API plan.
 
 | Parameter | Meaning |
 | :--- | :--- |
@@ -242,7 +242,7 @@ Each stage is a task group mapped over the leagues. API stages share a one-slot 
 * `football_dimensions`: `extract_players` → `load_players` → `build_players_staging`
 * `football_facts`: `extract_fixtures` → `extract_match_details` → `extract_injuries` → `load_fixtures` → `build_fixtures_staging` → `load_match_details` → `load_injuries` → `build_player_staging` → `build_mart`
 
-**Replay.** Fixture lists, players and injuries are stored per snapshot date, so the changes of a season can be replayed without a paid plan: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
+**Replay.** Fixture lists, players and injuries are stored per snapshot date, so the changes of a season can be replayed from S3 without calling the API: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
 
 **Alerts.** A task that fails after its retries sends a message to Slack with the DAG, the task, the run time, the command and a link to the log; retries and successful runs send nothing. It is optional:
 
@@ -256,7 +256,7 @@ To test it, trigger `football_dimensions` with `replay` and a `snapshot_date` th
 
 ![Slack alert about a failed task](docs/screenshots/slack_alert.png)
 
-Set `API_DELAY_SECONDS` in `.env` to match your plan (about `0.5` for 300 requests per minute).
+The pause between requests is `0.5` seconds by default (the plan allows 300 requests per minute); `API_DELAY_SECONDS` in `.env` overrides it.
 
 Check the result in the ClickHouse SQL UI. It connects to the `default` database, so qualify tables with your `CLICKHOUSE_DB` (`clickhouse` in `env.example`):
 ```sql
@@ -428,7 +428,7 @@ Metabase keeps its questions in the `metabase_data` volume.
 
 ## 🔍 Source Data Limitations
 
-API-Football is a live source with gaps. These findings are **preliminary**: the first rows were measured on the free plan, mostly on samples from the 2023 season, and the rows marked 2026 or full season on the data loaded with a paid plan. They are re-checked as data arrives, and the decisions may change. They shape the scouting mart ([specification](docs/scouting_mart_spec.md)).
+API-Football is a live source with gaps. These findings are **preliminary**: the first rows were measured mostly on samples from the 2023 season, and the rows that name 2026 or a full season on the loaded data. They are re-checked as data arrives, and the decisions may change. They shape the scouting mart ([specification](docs/scouting_mart_spec.md)).
 
 | Finding | Decision |
 |---|---|
