@@ -176,6 +176,9 @@ Variables exported in your shell take precedence over `.env` here, so unset your
 | ClickHouse health check | `http://localhost:8123/ping` |
 | ClickHouse SQL UI | `http://localhost:8123/play` |
 | ClickHouse native TCP | `localhost:9000` |
+| Metabase (optional, [dashboard](#-scouting-dashboard)) | `http://localhost:3000` |
+
+The published ports are bound to `127.0.0.1`, so they are open to this machine only.
 
 ### 5. Run the CLIs Manually
 Both CLIs load `.env` from the project root, or the file named by `PIPELINE_ENV_PATH`. Variables already set in the environment take precedence.
@@ -251,7 +254,7 @@ Without an address no alert is attempted. An alert is sent once and not repeated
 
 To test it, trigger `football_dimensions` with `replay` and a `snapshot_date` that has no snapshot, such as `2000-01-01`, for one league: `load_players` fails without calling the API. The message of such a test on 2026-12-01:
 
-![Slack alert about a failed task](docs/screenshots/slack_2026-12-01_alert.png)
+![Slack alert about a failed task](docs/screenshots/slack_alert.png)
 
 Set `API_DELAY_SECONDS` in `.env` to match your plan (about `0.5` for 300 requests per minute).
 
@@ -268,31 +271,31 @@ Captured on 2026-11-28 unless a caption gives another date; times in Airflow are
 
 Seasons 2015 to 2026 were loaded one run per season. These runs used the earlier single DAG, `football_incremental_elt`, before it was split into the two DAGs above. `repeat_2023` loaded a season a second time and wrote no match objects.
 
-![Successful runs of the bulk load](docs/screenshots/airflow_2026-11-28_bulk_runs.png)
+![Successful runs of the bulk load](docs/screenshots/airflow_bulk_runs.png)
 
 All DAG runs of the last 24 hours succeeded. The skipped tasks are the extract stages of `replay` runs, which call no API:
 
-![Airflow overview with successful runs](docs/screenshots/airflow_2026-11-28_overview.png)
+![Airflow overview with successful runs](docs/screenshots/airflow_overview.png)
 
 Both DAGs enabled, with their schedules and next runs:
 
-![Dimension and fact DAGs](docs/screenshots/airflow_2026-11-28_dags.png)
+![Dimension and fact DAGs](docs/screenshots/airflow_dags.png)
 
 A scheduled run of `football_facts` on 2026-11-29: every stage is a task group, the stages run one after another, and all succeeded on the first try:
 
-![Scheduled run of the facts DAG](docs/screenshots/airflow_2026-11-29_facts_run.png)
+![Scheduled run of the facts DAG](docs/screenshots/airflow_facts_run.png)
 
 Incremental loading in the live season: the log of `extract_match_details` for EFL Championship in the scheduled run of 2026-11-30. Of 216 finished matches, 1 was not stored yet and 11 recent ones were downloaded again for late corrections, so the run requested 12 matches instead of the whole season:
 
-![Log of an incremental download of match details](docs/screenshots/airflow_2026-11-30_match_details_log.png)
+![Log of an incremental download of match details](docs/screenshots/airflow_match_details_log.png)
 
 Replay from S3, checked on 2026-11-30: the stored snapshots of 2026-11-27 to 2026-11-30 and the match details were loaded into an empty database without calling the API. Season 2026 matched the working database in all four leagues:
 
-![Replayed and working databases side by side](docs/screenshots/clickhouse_2026-11-30_replay.png)
+![Replayed and working databases side by side](docs/screenshots/clickhouse_replay.png)
 
 Player match rows by season and league (40 EFL Championship, 88 Eredivisie, 94 Liga Portugal, 144 Belgian Pro League, which has player statistics from 2020). Not every low count is the same gap: in the Belgian Pro League in 2020 the source has no player statistics for 244 of 332 finished matches, while in Eredivisie 2019 74 matches were cancelled:
 
-![Loaded player matches by season and league](docs/screenshots/clickhouse_2026-11-28_coverage.png)
+![Loaded player matches by season and league](docs/screenshots/clickhouse_coverage.png)
 
 ---
 
@@ -322,7 +325,7 @@ SELECT count() FROM clickhouse.stg_fixtures FINAL;  -- always one row per match
 
 After the bulk load and repeated runs, `stg_fixtures` physically held 17,860 rows, while `FINAL` returned one row for each of the 16,390 matches:
 
-![Deduplicated fixtures after repeated loads](docs/screenshots/clickhouse_2026-11-28_dedup.png)
+![Deduplicated fixtures after repeated loads](docs/screenshots/clickhouse_dedup.png)
 
 **Transformations.** `raw_fixtures` is created and loaded by Python. Staging is built and owned by dbt (`src/football_pipeline/warehouse/dbt`): `stg_fixtures` is an incremental model that appends one snapshot per run. It ignores `--full-refresh`, as rebuilding it from one snapshot would drop all other seasons.
 
@@ -383,6 +386,43 @@ uv run football-warehouse backtest   # needs the mart with market values
 ```bash
 uv run football-warehouse value-model   # needs the mart with market values
 ```
+
+---
+
+## 📊 Scouting Dashboard
+
+An optional [Metabase](https://www.metabase.com/) dashboard reads `dm_scouting_efficiency` and answers three questions: who are the best players of a position, which young players are worth watching, and how complete the data is. It is a view of the mart, not a model: the index weights stay subjective (see above). Questions are plain SQL files in [`dashboards/scouting/`](dashboards/scouting), covered by integration tests, so they survive a rebuilt Metabase.
+
+| Question | Shows | Variables |
+| :--- | :--- | :--- |
+| `top_players.sql` | 100 best players by position percentile | season, league, position, max age |
+| `young_prospects.sql` | at most 22 years old, top fifth of league and position, valued up to 1 million euros | season, league, position |
+| `coverage.sql` | players with 450+ minutes and how many have a market value | none |
+
+The young-prospect list is strict: a player **without a market value is left out**, so it is shorter than the list of all young players in the top fifth. Seasons 2021 to 2025 are offered. The dashboard shows no logos, photos or club names.
+
+![Scouting dashboard for season 2025](docs/screenshots/metabase_dashboard.png)
+
+The filters change both player tables; Max age applies to the top players only, and the coverage chart has no filters.
+![Scouting dashboard with the filters Eredivisie, Forward and age 21](docs/screenshots/metabase_filters.png)
+
+**Setup.** Metabase connects as a read-only ClickHouse user that sees only the mart, so a mistake in a question cannot change data.
+```bash
+# 1. Set CLICKHOUSE_DASHBOARD_USER and CLICKHOUSE_DASHBOARD_PASSWORD in .env, then create the user
+uv run football-warehouse create-dashboard-user
+# 2. Start Metabase next to the stack (profile "dashboard")
+docker compose --env-file .env --profile dashboard -f orchestration/airflow/compose.yaml up -d
+```
+3. Open `http://localhost:3000` and create the admin account.
+4. Add a ClickHouse database: host `clickhouse`, port `8123`, the dashboard user and your database name.
+5. Create a native SQL question from each file. Set the variables in the side panel:
+   - `season`: Text, dropdown list with a custom list (one value per line: 2025, 2024, 2023, 2022, 2021), a value is required, default `2025`.
+   - `league`: Text, dropdown list with a custom list (EFL Championship, Eredivisie, Liga Portugal, Belgian Pro League), optional.
+   - `position`: Text, dropdown list with a custom list (Goalkeeper, Defender, Midfielder, Forward), optional.
+   - `max_age` (Top players only): Number, optional.
+6. Put the questions on a dashboard and add the filters. Season, League and Position are of type Text or Category, operator Is, a dropdown list with the same custom list, **a single value** (several values break the SQL); Season has default 2025 and is required. Max age is of type Number, operator Equal to. Connect each filter to the variable of the same name on Top players and Young prospects; Max age only to Top players; Data coverage has no filters.
+
+Metabase keeps its questions in the `metabase_data` volume.
 
 ---
 

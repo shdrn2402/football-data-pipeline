@@ -53,6 +53,8 @@ ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → Cl
 
 **Market value model** — `football-warehouse value-model` (`analysis/value_model.py`) trains linear regressions with `numpy` on `dm_value_training` and prints the report. Its rules are fixed in the spec: do not change them because of a result.
 
+**Dashboard** — optional Metabase (`--profile dashboard` in the compose file, ports bound to 127.0.0.1) reads `dm_scouting_efficiency` as the read-only user made by `football-warehouse create-dashboard-user`. Its questions are the SQL files in `dashboards/scouting/` (Metabase variables `{{name}}`, tested in `tests/integration/test_dashboard_queries.py`); the young-prospect list leaves out players without a market value on purpose.
+
 **Warehouse (`football-warehouse`)** — `warehouse/clickhouse.py` talks to ClickHouse over the HTTP interface with plain `requests` (no driver).
 - Staging is a dbt project in `warehouse/dbt/`; dbt owns the staging tables. `build-staging` builds `stg_fixtures` from one snapshot passed as dbt vars (incremental `append`, `full_refresh=false`). `build-player-staging` builds the player models from the whole raw tables.
 - `warehouse/transform.py` runs dbt as a subprocess from a directory without `.env`. Never import `dbt` into the pipeline process: on import it loads `.env` from the working directory, overriding `PIPELINE_ENV_PATH`, and breaks logging.
