@@ -236,17 +236,17 @@ A daily snapshot of the fixture list stays in S3, so changes can be replayed aft
 
 | Data | Endpoint | Notes |
 |---|---|---|
-| Match statistics, events, lineups | `/fixtures` with `id` (free plan) or `ids` (paid plan, up to 20 matches) | `ids` is rejected on the free plan |
+| Match statistics, events, lineups | `/fixtures` with `id` (one match) or `ids` (up to 20 matches) | One request per 20 matches with `ids` |
 | Injuries per match | `/injuries` with `league` and `season` | No injury dates. Reasons include cards, suspensions and national team duty. The mart takes suspensions from it |
 | Absence periods | `/sidelined` with `players`, at most 20 per request | Includes suspensions. Players without periods are omitted. No mart field uses it since #70 |
-| Age and nationality | `/players` with `league` and `season`, 20 players per page | The free plan returns at most 3 pages. Age is computed from the date of birth, as the `age` field is the current one |
+| Age and nationality | `/players` with `league` and `season`, 20 players per page | Age is computed from the date of birth, as the `age` field is the current one |
 | Market value | [transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets): `player_valuations` and `players` | v2, see below |
 
-Observed on the free plan on 2026-11-27: Eredivisie 2023 `/injuries` returned 1769 rows for 297 players in one request. `/sidelined` accepted five players in one request. Match events have no ID of their own, so the details of a match must be replaced as a whole.
+Observed on 2026-11-27: Eredivisie 2023 `/injuries` returned 1769 rows for 297 players in one request. Match events have no ID of their own, so the details of a match must be replaced as a whole.
 
 ### Source quality findings
 
-Checked on 2026-11-27 on the free plan, mostly on small samples.
+Checked on 2026-11-27, mostly on small samples.
 
 | Finding | Evidence |
 |---|---|
