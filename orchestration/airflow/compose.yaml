@@ -81,8 +81,9 @@ services:
   airflow-apiserver:
     <<: *airflow-common
     command: api-server
+    # Published ports are open to this machine only.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
       interval: 30s
@@ -139,8 +140,8 @@ services:
       CLICKHOUSE_DB: ${CLICKHOUSE_DB}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     ports:
-      - "8123:8123"
-      - "9000:9000"
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
     volumes:
       - clickhouse_data:/var/lib/clickhouse
       - clickhouse_logs:/var/log/clickhouse-server
@@ -156,6 +157,31 @@ services:
       start_period: 30s
     restart: always
 
+  # The scouting dashboard, optional: started with --profile dashboard. Its
+  # questions and settings live in an embedded database in the volume.
+  metabase:
+    image: metabase/metabase:v0.64.10
+    profiles: [dashboard]
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+      MB_ANON_TRACKING_ENABLED: "false"
+      JAVA_OPTS: -Xmx2g
+    ports:
+      # This machine only: the dashboard shows data that is not published.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - metabase_data:/metabase-data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
 # A fixed name lets DockerOperator tasks join this network and reach ClickHouse.
 networks:
   default:
@@ -165,3 +191,4 @@ volumes:
   airflow-db-volume:
   clickhouse_data:
   clickhouse_logs:
+  metabase_data:

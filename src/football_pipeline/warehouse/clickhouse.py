@@ -1,5 +1,7 @@
+import hashlib
 import logging
 import os
+import re
 from pathlib import Path
 
 import requests
@@ -23,6 +25,10 @@ SNAPSHOT_DATASETS = {
     "sidelined": "sidelined",
     "injuries": "injuries",
 }
+# The tables the dashboard user may read.
+DASHBOARD_TABLES = ("dm_scouting_efficiency",)
+# Names that can go into a statement unquoted.
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # Selects the raw rows of one snapshot.
 SNAPSHOT_FILTER = (
     "league_id = {league_id:UInt32} AND season = {season:UInt16} "
@@ -61,6 +67,35 @@ def execute(statement: str, params: dict | None = None) -> str:
     if not response.ok:
         raise RuntimeError(f"ClickHouse error {response.status_code}: {response.text}")
     return response.text.strip()
+
+
+def create_dashboard_user() -> None:
+    """Creates the ClickHouse user of the dashboard, which can only read the mart.
+
+    The user is replaced as a whole, so a run applies a new password and drops any
+    other grant. Only the hash of the password is sent.
+
+    Raises:
+        ValueError: If the name or the password cannot be used.
+        KeyError: If a required environment variable is missing.
+    """
+    user = os.environ["CLICKHOUSE_DASHBOARD_USER"]
+    password = os.environ["CLICKHOUSE_DASHBOARD_PASSWORD"]
+    database = os.environ["CLICKHOUSE_DB"]
+    for name in (user, database):
+        if not IDENTIFIER.fullmatch(name):
+            raise ValueError(f"'{name}' is not a valid ClickHouse name.")
+    # Replacing the user of the pipeline would take its rights away.
+    if user in (os.environ["CLICKHOUSE_USER"], "default"):
+        raise ValueError("The dashboard needs a user of its own.")
+    if not password or password.startswith("your_"):
+        raise ValueError("Set CLICKHOUSE_DASHBOARD_PASSWORD to a password of your own.")
+
+    digest = hashlib.sha256(password.encode()).hexdigest()
+    execute(f"CREATE USER OR REPLACE {user} IDENTIFIED WITH sha256_hash BY '{digest}'")
+    for table in DASHBOARD_TABLES:
+        execute(f"GRANT SELECT ON {database}.{table} TO {user}")
+    logger.info(f"User {user} can read {', '.join(DASHBOARD_TABLES)} of {database}.")
 
 
 def run_sql_file(file_name: str, params: dict | None = None) -> None:
