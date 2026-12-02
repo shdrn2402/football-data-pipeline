@@ -73,7 +73,7 @@ def test_players_are_requested_once_each_in_batches_into_one_snapshot(monkeypatc
         {"players": "3-4"},
         {"players": "5"},
     ]
-    assert log["waits"] == [7, 7]
+    assert log["waits"] == [0.5, 0.5]
     (envelope,) = log["uploads"].values()
     assert envelope["payload"]["results"] == 5
     assert [item["id"] for item in envelope["payload"]["response"]] == [1, 2, 3, 4, 5]

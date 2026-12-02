@@ -9,7 +9,7 @@ from football_pipeline.core.config import load_config, load_env
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs" / "config.yaml"
 
 
-@pytest.mark.parametrize(("override", "expected"), [("0.5", 0.5), ("", 7), (None, 7)])
+@pytest.mark.parametrize(("override", "expected"), [("1", 1), ("", 0.5), (None, 0.5)])
 def test_api_delay_can_be_overridden(monkeypatch, tmp_path, override, expected):
     monkeypatch.setenv("API_FOOTBALL_KEY", "test-key")
     monkeypatch.setenv("AWS_S3_LANDING_BUCKET_NAME", "test-bucket")
