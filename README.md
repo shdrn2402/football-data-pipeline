@@ -457,4 +457,4 @@ API-Football is a live source with gaps. These findings are **preliminary**: the
 - [x] Player match staging and scouting mart with dbt
 - [x] Market values and a backtest of the efficiency index
 - [x] Market value model
-- [ ] Interactive analytical dashboard (Metabase or Superset)
+- [x] Interactive analytical dashboard on Metabase
