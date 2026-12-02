@@ -6,6 +6,7 @@ from football_pipeline.core.config import load_env
 from football_pipeline.core.logger import setup_logger
 from football_pipeline.warehouse.clickhouse import (
     SNAPSHOT_DATASETS,
+    create_dashboard_user,
     load_fixtures,
     load_match_details,
     load_player_snapshot,
@@ -87,6 +88,12 @@ def build_transfermarkt_staging_command() -> None:
 def build_mart_command() -> None:
     """Rebuilds the scouting mart and tests it."""
     build_mart()
+
+
+@cli.command("create-dashboard-user")
+def create_dashboard_user_command() -> None:
+    """Creates the read-only ClickHouse user of the dashboard."""
+    create_dashboard_user()
 
 
 @cli.command("backtest")
