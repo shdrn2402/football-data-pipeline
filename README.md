@@ -4,16 +4,20 @@
 [![Package Manager: uv](https://img.shields.io/badge/package--manager-uv-brightgreen)](https://docs.astral.sh/uv/)
 [![IaC: Terraform](https://img.shields.io/badge/IaC-Terraform-purple)](https://www.terraform.io/)
 [![Cloud: AWS S3](https://img.shields.io/badge/Cloud-AWS%20S3-orange)](https://aws.amazon.com/s3/)
-[![Orchestrator: Airflow](https://img.shields.io/badge/Orchestrator-Airflow-blueviolet)]()
-[![Project Status: In Progress](https://img.shields.io/badge/Status-In%20Progress-yellow)](#)
+[![Warehouse: ClickHouse](https://img.shields.io/badge/Warehouse-ClickHouse-yellow)](https://clickhouse.com/)
+[![Transform: dbt](https://img.shields.io/badge/Transform-dbt-FF694B)](https://www.getdbt.com/)
+[![Orchestrator: Airflow](https://img.shields.io/badge/Orchestrator-Airflow-blueviolet)](https://airflow.apache.org/)
 
-An end-to-end Data Engineering ELT pipeline designed to extract football sports statistics from API-Sports, store raw JSON payloads into an AWS S3 Data Lake, and automate batch execution workflows with Apache Airflow.
+An end-to-end ELT pipeline for football scouting. It collects match and player
+statistics for four European leagues (EFL Championship, Eredivisie,
+Liga Portugal, Belgian Pro League) from API-Football, together with Transfermarkt
+market values, and stores the raw responses in an S3 landing zone. ClickHouse and
+dbt turn them into a scouting mart that ranks players by an efficiency index and
+compares it with their market value, to find players who may be undervalued.
+Apache Airflow runs the daily and weekly loads; a backtest and a market value
+model check how well the index works.
 
 > 🤖 **Built with AI assistance.** The codebase was written with [Claude Code](https://claude.com/claude-code). I set the goals, took part in the architecture decisions, and reviewed and merged the changes.
-
->💡 Project Background:
->This project is inspired by the DataTalks.Club Data Engineering Zoomcamp, but completely re-engineered around a live external sports domain instead of the default NYC Taxi dataset.
->It features a custom CLI-based ingestion tool with pagination and API rate-limiting, optimized container packaging using Astral uv for fast dependency management executed under an unprivileged user, and fully automated cloud infrastructure provisioned via Terraform with remote S3 state storage and native S3 state locking.
 
 ## 🏗 System Architecture
 
