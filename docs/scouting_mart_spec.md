@@ -4,12 +4,12 @@
 
 Automated first-pass screening of footballers in European stepping-stone leagues: EFL Championship, Eredivisie, Liga Portugal and Belgian Pro League.
 
-The platform solves two tasks in two stages:
+The mart serves two tasks:
 
-| Stage | Task | Data |
+| Task | Data | Result |
 |---|---|---|
-| v1 | Find talented players by on-pitch efficiency and discipline | API-Football |
-| v2 | Find undervalued players and backtest whether high efficiency leads to market value growth | API-Football and market values from transfermarkt-datasets |
+| Find talented players by on-pitch efficiency and discipline | API-Football | The efficiency index |
+| Check whether high efficiency leads to market value growth, to find undervalued players | API-Football and market values from transfermarkt-datasets | [Backtest](backtest.md) and [market value model](value_model.md) |
 
 Player statistics are the core. Match results are secondary context. Screening and backtesting use finished seasons. The ongoing season is loaded during the paid plan month to demonstrate work with live data.
 
@@ -101,7 +101,7 @@ Informational: these fields enter neither the index nor the percentiles. Injury 
 | `age_group_percentile` | `Nullable(Decimal(5,2))` | Same, limited to the player's age group |
 | `efficiency_index` | `Nullable(Decimal(8,3))` | Composite score |
 
-### Market value (v2)
+### Market value
 
 | Field | Type | Description |
 |---|---|---|
@@ -131,7 +131,7 @@ Values are `NULL` for a player without a match in `stg_transfermarkt_matches`, a
 
 ### Efficiency index
 
-**The weights are a subjective expert choice. They were not derived from data or validated before this version**, and they stay fixed for the backtest. #84 predicts market values; its results are to be reported next to this version, whatever they show.
+**The weights are a subjective expert choice. They were not derived from data or validated before this version**, and they stay fixed for the backtest. #84 predicts market values; its result is in [value_model.md](value_model.md).
 
 Players with at least 450 minutes are compared with the players of the same season, primary league and position. Each metric becomes the share of that group ranked below (0 to 100, 50 for a group of one). A metric group is the mean of its available metrics.
 
@@ -149,7 +149,7 @@ Players with at least 450 minutes are compared with the players of the same seas
 - `position_percentile` and `age_group_percentile` rank the index within the comparison group.
 - Weights are in the dbt seed `position_weights`; the thresholds are dbt variables.
 
-**Comparability across seasons is limited.** Recorded on 2026-11-28: interceptions and blocks are missing in 2015-2017, pass accuracy in 2015-2019, duels in part of 2019 and blocks in 2020. All metrics of the index are recorded from 2021.
+**Comparability across seasons is limited.** Checked on 2026-12-04: tackles and blocks are missing in 2015-2017, pass accuracy in 2015-2019, duels in the Eredivisie and Liga Portugal in 2019 and blocks in 2020. All metrics of the index are recorded from 2021.
 
 **Season scope of backtests and models**, decided on 2026-11-28 before any backtest result: raw, staging and the mart keep every season. The main evaluation uses seasons with `index_metrics_complete`, 2021 to 2024 for those with a next season value. 2015 to 2018 are an additional check, reported with this caveat. 2019 and 2020 stay excluded as pandemic seasons.
 
@@ -240,38 +240,37 @@ A daily snapshot of the fixture list stays in S3, so changes can be replayed aft
 | Injuries per match | `/injuries` with `league` and `season` | No injury dates. Reasons include cards, suspensions and national team duty. The mart takes suspensions from it |
 | Absence periods | `/sidelined` with `players`, at most 20 per request | Includes suspensions. Players without periods are omitted. No mart field uses it since #70 |
 | Age and nationality | `/players` with `league` and `season`, 20 players per page | Age is computed from the date of birth, as the `age` field is the current one |
-| Market value | [transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets): `player_valuations` and `players` | v2, see below |
+| Market value | [transfermarkt-datasets](https://github.com/dcaribou/transfermarkt-datasets): `player_valuations` and `players` | See below |
 
 Observed on 2026-11-27: Eredivisie 2023 `/injuries` returned 1769 rows for 297 players in one request. Match events have no ID of their own, so the details of a match must be replaced as a whole.
 
 ### Source quality findings
 
-Checked on 2026-11-27, mostly on small samples.
+First checked on 2026-11-27, mostly on small samples. Rows dated 2026-12-04 were recounted on all loaded matches: 15408 matches of 2015 to 2026.
 
 | Finding | Evidence |
 |---|---|
-| No `/injuries` data for Liga Portugal and the Belgian Pro League | 0 rows for 2023 and 2024, while EFL Championship returned 3698 and Eredivisie 1769 for 2023. The league coverage flag is off for 2021 to 2024 and 2026, and on for 2025 |
+| `/injuries` has no data for Liga Portugal and the Belgian Pro League | It has rows from 2020, then only for April and May. From 2021 EFL Championship and Eredivisie have them every season; Liga Portugal and the Belgian Pro League none, except 30 rows in Belgium in 2021, and 77 and 144 rows in 2025. The league coverage flag is off for 2021 to 2024 and 2026, and on for 2025 (2026-12-04) |
 | `/sidelined` agrees well with `/injuries` | For 20 often injured Eredivisie players, its periods cover 161 of 171 injury absences. One player had none of 6 covered |
 | `/sidelined` misses most suspensions | Of the suspension absences in `/injuries` 2023, its suspension periods cover 20 of 113 (18%) in Eredivisie and 12 of 110 (11%) in EFL Championship. Matches inside those periods are mostly confirmed: 20 of 21 and 12 of 18 |
 | `/sidelined` is still updated, unevenly across samples | For the 55 players of Ajax 2023 the newest period starts on 2026-10-28. In earlier samples of about 80 players nothing started after September 2025 |
-| Date of birth and nationality are filled | 80 of 80 players, 20 per league |
-| `passes.accuracy` is a number of accurate passes, not a percentage | Never above `passes.total` in 147 player matches |
-| `null` in counting statistics of a player who played means zero | Goals, assists, shots, key passes, tackles and dribbles hold no zeros, only `null`. Cards do use `0`. Checked on 4 Premier League matches |
+| Date of birth and nationality are filled for almost all players | 306 of 12431 profiles lack a date of birth and 261 a nationality (2026-12-04) |
+| `passes.accuracy` is a number of accurate passes, not a percentage | Never above `passes.total` in 431841 player matches with passes (2026-12-04) |
+| A missing counting statistic of a player who played is `null` | In 2020 to 2025 goals, shots on target, key passes and tackles of a player with minutes are always `null`, never `0`. In 2015 to 2019 shots on target and key passes also use `0`, and in 2026 all four do. Cards always use `0`. Staging reads `null` as `0` either way (2026-12-04) |
 | `end: null` in `/sidelined` | 14 periods starting in 2024 and 2025, none followed by a newer period in these samples |
 | `/players` pages in 2023 | 59, 49, 43 and 37 for Championship, Eredivisie, Liga Portugal and Belgium |
-| Counting statistics follow the same rule in the Eredivisie | No zeros among players who played, only `null`, in 5 Ajax matches |
-| Player goals agree with the score | 20 of 20 team matches in 5 Premier League and 5 Eredivisie matches |
-| `/players` covers match details | All 35 Ajax players of 5 matches are in the Ajax 2023 snapshot |
-| `passes.accuracy` can be missing | 3 player matches have passes but no accuracy, kept as `NULL` |
+| `/players` covers match details | 92 players with minutes have no profile: 0.12% of the minutes played (2026-12-04) |
+| `passes.accuracy` can be missing | In 2020 to 2026, 3371 of 279032 player matches with passes lack it, kept as `NULL`. Before 2020 whole seasons lack it, see recorded metrics (2026-12-04) |
 | `/sidelined` types are free text | Most frequent for Ajax 2023: `Knock`, `Knee Injury`, `Unknown`, `Hamstring`, `Illness` |
-| `substitute` flag is unreliable | In the 2026 season, up to 28.11.2026, it gave other than 11 starters in 412 of 1062 team matches. `lineups.startXI` held 11 in all of them. 38 team matches still have fewer or more starters in staging |
-| One ID for two people | 2 cases in 531 matches of 2026. The profile belongs to the player who played |
-| Players without an ID | 120 entries in 85 matches of 2026, 27 of them with minutes. They are left out of staging |
+| `substitute` flag is unreliable | In 6028 of 30000 team matches with lineups it marks every player of the team as a starter: about half of those of 2015 to 2019 (5549 of 11276) and 482 of 1132 in 2026, but one in 2020 to 2025. `lineups.startXI` held 11 in all of them (2026-12-04) |
+| One ID for two people | 16 cases in 15408 matches. The profile belongs to the player who played (2026-12-04) |
+| Players without an ID | 198 entries in 142 matches, 75 of them with minutes. They are left out of staging (2026-12-04) |
 | `/sidelined` coverage on full seasons 2023 | Of the injury absences in `/injuries`, covered: 71.3% in EFL Championship (3338 absences) and 91.4% in Eredivisie (559). Without periods that lack an end date: 67.6% and 82.2%. The earlier 161 of 171 came from often injured players |
 | `/sidelined` is not usable for the ongoing season | Coverage of 2026: 18.0% and 27.3%, all of it from periods without an end date; with closed periods 0%. Only 40 periods start in 2026, against 2537 in 2025 |
 | Team `expected_goals` starts in 2023 | In the tracked leagues no team match of 2022 has it; 98% to 99.8% of those of 2023 to 2026 do (2026-11-28) |
-| Player goals and the score differ by own goals | In 436 of 9936 team matches with expected goals, of which own goals in the events explain 423 |
-| One footballer under two IDs | Lineups and statistics of a match can disagree on the ID. The rule above with the reviewed pairs cut the team matches without 11 starters from 993 to 95 and the minutes of players without a profile by about two thirds (2015-2026, 2026-11-28) |
+| Player goals and the score differ by own goals | In 1217 of 29946 finished team matches. Own goals in the events, which name the team credited with the goal, explain 1180; in the other 37 the score is higher than the player goals (2026-12-04) |
+| One footballer under two IDs | Lineups and statistics of a match can disagree on the ID. The rule above with the reviewed pairs cut the team matches without 11 starters from 996 to 98 (2026-12-04) and the minutes of players without a profile by about two thirds (2015-2026, 2026-11-28) |
+| Suspensions in `/injuries` agree with red cards | In EFL Championship and Eredivisie 2021 to 2025, rows with reason `Red Card` or `Red card Suspended` are 0.96 to 1.51 times the red cards of match statistics in each league season. A ban can last several matches, and cards in cups are not loaded. No other reason names a suspension (2026-12-04) |
 | A shared birth date does not prove one person | The rule linked the profiles of Lynnt and Sem Audoor, born the same day. A reviewed pair corrects it |
 
 ### Market value source
@@ -406,10 +405,4 @@ A forecast for the players of season 2025 is optional. It cannot be verified, as
 
 ## 7. Open questions
 
-To verify on data before the related fields are implemented:
-
-- Within a recorded league season, what if only some statistics of a match are covered?
-- Is the date of birth filled for all players, not only in samples?
-- Does `/players` list everyone who appears in match details, for whole leagues?
-- Do `/injuries` suspension rows agree with the cards in match statistics?
-- How complete are the suspensions of `/injuries` in each league season?
+- Within a recorded league season, what if only some statistics of a match are covered? Not checked. Staging reads a `null` counting statistic of a player with minutes as `0` only in a match that has statistics (see the rules).
