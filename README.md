@@ -24,28 +24,34 @@ model check how well the index works.
 ```mermaid
 flowchart TD
     subgraph Infrastructure ["Infrastructure as Code (Terraform)"]
-        TF[Terraform] -.->|Provisions & Manages| S3[(AWS S3 Data Lake)]
+        TF[Terraform] -.->|Provisions & Manages| S3[(AWS S3 landing zone)]
         TF -.->|Scoped Policies| IAM[AWS IAM Data Loader]
     end
 
-    subgraph Orchestration ["Orchestration Layer"]
-        Airflow[Apache Airflow] -->|Weekly dimensions, daily facts| IngestApp[Containerized Python CLI]
+    subgraph Sources ["Sources"]
+        API[API-Football REST API]
+        TM[transfermarkt-datasets]
     end
 
-    subgraph DataFlow ["Data Ingestion Flow"]
-        API[API-Sports REST API] -->|Paginated Requests & Rate Limits| IngestApp
-        IngestApp -->|Boto3 / Raw JSON| S3
+    subgraph Orchestration ["Orchestration (Apache Airflow)"]
+        Airflow[DAGs: weekly dimensions, daily facts]
     end
 
-    subgraph Warehouse ["Data Warehouse (Airflow)"]
-        S3 -->|s3 table function| Raw[(ClickHouse raw)]
-        Raw -->|dbt model and tests| Staging[(ClickHouse staging)]
+    API -->|Paginated requests, rate limits| IngestApp[Containerized Python CLI]
+    TM -.->|Copied by hand| IngestApp
+    IngestApp -->|Raw responses and files| S3
+
+    subgraph Warehouse ["Data Warehouse (ClickHouse + dbt)"]
+        Raw[(raw)] -->|dbt models and tests| Staging[(staging)]
+        Staging -->|dbt| Mart[(scouting mart)]
     end
 
-    subgraph Analytics ["Analytics"]
-        Staging -->|dbt model| Scouting[Scouting mart]
-        Scouting -.-> BI[Dashboards, planned]
-    end
+    S3 -->|s3 table function| Raw
+    Airflow -->|Runs extraction| IngestApp
+    Airflow -->|Loads and builds| Warehouse
+
+    Mart --> BI[Metabase dashboard]
+    Mart --> Analysis[Backtest and market value model]
 ```
 
 ---
@@ -64,23 +70,33 @@ flowchart TD
 
 ```text
 football-data-pipeline/
-├── configs/                  # Pipeline configs and API endpoint definitions
-├── orchestration/            
-│   └── airflow/              # Apache Airflow compose.yaml and DAGs
-├── src/                      # Clean Architecture source code
+├── .github/workflows/        # CI: lint, format, unit and integration tests
+├── configs/                  # Tracked leagues and API endpoint definitions
+├── dashboards/scouting/      # Metabase questions as SQL files
+├── docs/                     # Mart specification, assessment, reports, screenshots
+├── orchestration/
+│   └── airflow/              # Compose stack (Airflow, ClickHouse, Metabase) and DAGs
+├── src/
 │   └── football_pipeline/
-│       ├── cli.py            # CLI entrypoint
+│       ├── cli.py            # Ingestion CLI (API -> S3)
+│       ├── transfermarkt_cli.py  # Market value files -> S3
+│       ├── analysis/         # Backtest and market value model
 │       ├── core/             # Configuration and logging
-│       ├── domain/           # Domain schemas and entities
-│       ├── extractors/       # API-Sports extraction clients
-│       ├── services/         # Ingestion orchestration services
-│       ├── storage/          # S3 storage clients and uploaders
+│       ├── domain/           # Domain schemas
+│       ├── extractors/       # API-Football client
+│       ├── services/         # Ingestion services
+│       ├── storage/          # S3 uploads
 │       └── warehouse/        # ClickHouse loading CLI, SQL and the dbt project
 ├── terraform/                # IaC definitions (S3, IAM)
 ├── terraform-backend/        # IaC state bucket definition
-├── tests/                    # Unit test suite
-├── Dockerfile                # Hardened container build recipe (Python 3.13 + uv)
-├── pyproject.toml            # Project packaging metadata and build definitions
+├── tests/
+│   ├── unit/                 # No external services
+│   └── integration/          # dbt models and dashboard queries on a real ClickHouse
+├── CLAUDE.md                 # Project guide for Claude Code
+├── CONTRIBUTING.md           # Workflow and conventions
+├── Dockerfile                # Container build (Python 3.13 + uv, non-root user)
+├── env.example               # Template of .env
+├── pyproject.toml            # Packaging metadata and console scripts
 └── uv.lock                   # Locked dependency tree
 ```
 
@@ -97,6 +113,8 @@ football-data-pipeline/
 | **Data Warehouse** | ClickHouse 26.8 LTS |
 | **Transformations** | dbt Core 1.12 with `dbt-clickhouse` |
 | **Containerization** | Docker, Docker Compose |
+| **Analysis** | `numpy` (linear regression of the market value model) |
+| **Dashboard** | Metabase 0.64 (optional) |
 
 ---
 
@@ -133,6 +151,8 @@ cp env.example .env
 ```.env
 # Ingestion API Configuration
 API_FOOTBALL_KEY=your_football_api_key
+# Optional pause between API requests in seconds (default: config.yaml)
+API_DELAY_SECONDS=0.5
 
 # AWS Configuration & Credentials
 AWS_ACCESS_KEY_ID=your_aws_access_key_id
@@ -144,10 +164,11 @@ AWS_S3_LANDING_BUCKET_NAME=football-data-pipeline-landing-zone-dev
 AIRFLOW_POSTGRES_USER=airflow
 AIRFLOW_POSTGRES_PASSWORD=airflow
 AIRFLOW_POSTGRES_DB=airflow
-_AIRFLOW_WWW_USER_USERNAME=admin
-_AIRFLOW_WWW_USER_PASSWORD=admin
-AIRFLOW_UID=50000
-AIRFLOW_DOCKER_GID=999
+_AIRFLOW_WWW_USER_USERNAME=your_airflow_username
+_AIRFLOW_WWW_USER_PASSWORD=your_airflow_password
+# Host user ID (id -u) and docker group ID (getent group docker | cut -d: -f3)
+AIRFLOW_UID=your_local_user_UID
+AIRFLOW_DOCKER_GID=your_docker_group_gid
 FERNET_KEY=your_fernet_key_here
 AIRFLOW__API_AUTH__JWT_SECRET=your_generated_jwt_secret_here
 AIRFLOW__API_AUTH__JWT_ISSUER=football-data-pipeline
@@ -158,6 +179,12 @@ CLICKHOUSE_PORT=8123
 CLICKHOUSE_USER=clickhouse
 CLICKHOUSE_PASSWORD=your_clickhouse_db_password
 CLICKHOUSE_DB=clickhouse
+# Read-only user of the dashboard (create-dashboard-user)
+CLICKHOUSE_DASHBOARD_USER=dashboard
+CLICKHOUSE_DASHBOARD_PASSWORD=your_dashboard_password
+
+# Optional: Slack alerts on failed tasks
+SLACK_WEBHOOK_URL=your_slack_webhook_url
 ```
 
 ### 3. Build the Ingestion Image
@@ -187,17 +214,17 @@ The published ports are bound to `127.0.0.1`, so they are open to this machine o
 ### 5. Run the CLIs Manually
 Both CLIs load `.env` from the project root, or the file named by `PIPELINE_ENV_PATH`. Variables already set in the environment take precedence.
 ```bash
-uv run football-pipeline --endpoint leagues --league-id 39
-uv run football-pipeline --endpoint fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08
+uv run football-pipeline --endpoint leagues --league-id 88
+uv run football-pipeline --endpoint fixtures --league-id 88 --season 2023 --snapshot-date 2026-11-08
 
 # Requires the ClickHouse service of a running stack (step 4)
-uv run football-warehouse load-fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08
-uv run football-warehouse build-staging --league-id 39 --season 2023 --snapshot-date 2026-11-08
+uv run football-warehouse load-fixtures --league-id 88 --season 2023 --snapshot-date 2026-11-08
+uv run football-warehouse build-staging --league-id 88 --season 2023 --snapshot-date 2026-11-08
 ```
 
 Match details (events, lineups, team and player statistics) are downloaded for the finished matches of a fixtures snapshot, so extract the snapshot first:
 ```bash
-uv run football-pipeline --endpoint match_details --league-id 39 --season 2023 --snapshot-date 2026-11-08 --max-fixtures 3
+uv run football-pipeline --endpoint match_details --league-id 88 --season 2023 --snapshot-date 2026-11-08 --max-fixtures 3
 ```
 Each match is stored as `raw/api_football/match_details/fixture_id=<id>/data.json`. Stored matches are skipped, so repeated runs continue the season. `--fixture-id` downloads one match again. `batch_size` in `configs/config.yaml` switches between one match per request and up to 20.
 
@@ -216,7 +243,7 @@ uv run football-warehouse build-player-staging
 
 Or run the ingestion inside the Docker container:
 ```bash
-docker run --rm --env-file .env football-pipeline:latest football-pipeline --endpoint leagues --league-id 39
+docker run --rm --env-file .env football-pipeline:latest football-pipeline --endpoint leagues --league-id 88
 ```
 
 ### 6. Run the DAGs
@@ -432,17 +459,16 @@ Metabase keeps its questions in the `metabase_data` volume.
 
 ## 🔍 Source Data Limitations
 
-API-Football is a live source with gaps. These findings are **preliminary**: the first rows were measured mostly on samples from the 2023 season, and the rows that name 2026 or a full season on the loaded data. They are re-checked as data arrives, and the decisions may change. They shape the scouting mart ([specification](docs/scouting_mart_spec.md)).
+API-Football is a live source with gaps. The numbers were counted on all loaded matches of 2015 to 2026 on 2026-12-04; the first three rows come from the [availability assessment](docs/availability_assessment.md) of 2026-11-28. The findings shape the scouting mart; full evidence is in the [specification](docs/scouting_mart_spec.md#source-quality-findings).
 
 | Finding | Decision |
 |---|---|
-| No source records injuries completely and equally for all leagues: `/sidelined` covered 8% to 63% of the injury absences of `/injuries` by league, and `/injuries` is close to empty for Liga Portugal and the Belgian Pro League | Injury availability is dropped from the scouting mart and its index ([assessment](docs/availability_assessment.md)) |
-| Absence from the matchday squad catches 92% to 99% of known injury absences by league, but only 12% to 33% of such absences are confirmed injuries | Kept as an informational count, `matches_out_of_squad`, outside the index. The criteria set beforehand had no precision threshold, which the assessment states openly |
-| `/sidelined` covered only 20 of 113 suspension absences in Eredivisie (18%) and 12 of 110 in EFL Championship (11%) | Suspended matches are counted from `/injuries` only and stay `NULL` elsewhere. Using the gaps would make players of two leagues look more disciplined. Deriving them from cards would need the rules of each league and cup matches that are not loaded. Cards per 90 minutes still measure discipline everywhere |
-| The `substitute` flag gave other than 11 starters in 412 of 1062 team matches of 2026 | Starters are taken from the lineups, which held 11 in every case |
-| Two players of one match shared an ID (2 cases in 531 matches) | The entry with minutes is kept, as the profile belongs to that player; a data test reports the case |
-| Lineups and statistics of a match can name one footballer by two IDs: without a fix, 993 team matches had other than 11 starters | The two IDs are linked inside the match by shirt number, surname and profiles, with a reviewed list for exceptions ([rule](docs/scouting_mart_spec.md#4-rules)); 95 team matches are left. The original ID is kept |
-| Whole league seasons lack a metric, which a missing-means-zero rule turns into zeros: no interceptions in 2015-2017, no pass accuracy before 2020 | The mart treats a metric not recorded in a league season as `NULL` and shifts its weight to the other metrics. All index metrics exist from 2021 |
+| No source records injuries completely and equally: `/sidelined` covered 8% to 63% of the injury absences of `/injuries` by league, and `/injuries` has almost no rows for Liga Portugal and the Belgian Pro League | Injury availability is left out of the mart and its index |
+| Absence from the matchday squad catches 92% to 99% of known injury absences, but only 12% to 33% of such absences are confirmed injuries | Kept as an informational count, `matches_out_of_squad`, outside the index |
+| `/sidelined` covered only 18% of the suspensions of `/injuries` in Eredivisie and 11% in EFL Championship | Suspended matches come from `/injuries` only and stay `NULL` where it has no data. Cards per 90 minutes measure discipline everywhere |
+| The `substitute` flag marks every player of a team as a starter in about half the team matches of 2015-2019 and of 2026 | Starters are taken from the lineups, which held 11 in all 30,000 team matches |
+| The lineups and the statistics of a match can name one footballer by two IDs: 996 team matches had other than 11 starters. Rarely, two players share one ID (16 matches) | The two IDs are linked inside the match ([rule](docs/scouting_mart_spec.md#4-rules)), which leaves 98 team matches; the original ID is kept. Of a shared ID, the entry with minutes is kept |
+| Whole league seasons lack a metric, which a missing-means-zero rule turns into zeros: tackles and blocks in 2015-2017, pass accuracy in 2015-2019 | A metric not recorded in a league season is `NULL`, and its weight goes to the other metrics. All index metrics exist from 2021 |
 | `passes.accuracy` holds the number of accurate passes, not a percentage | The percentage is computed from it and `passes.total` |
 | The `age` field of a player is the current age, even for a past season | Age is computed from the date of birth |
 

@@ -19,9 +19,9 @@ Single test: `uv run pytest tests/unit/test_warehouse.py::test_load_fixtures_fai
 Console scripts (defined in `pyproject.toml`):
 
 ```bash
-uv run football-pipeline --endpoint fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08   # API -> S3
-uv run football-warehouse load-fixtures --league-id 39 --season 2023 --snapshot-date 2026-11-08        # S3 -> ClickHouse raw
-uv run football-warehouse build-staging --league-id 39 --season 2023 --snapshot-date 2026-11-08      # raw -> stg (dbt)
+uv run football-pipeline --endpoint fixtures --league-id 88 --season 2023 --snapshot-date 2026-11-08   # API -> S3
+uv run football-warehouse load-fixtures --league-id 88 --season 2023 --snapshot-date 2026-11-08        # S3 -> ClickHouse raw
+uv run football-warehouse build-staging --league-id 88 --season 2023 --snapshot-date 2026-11-08      # raw -> stg (dbt)
 ```
 
 Orchestration stack:
