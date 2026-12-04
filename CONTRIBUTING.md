@@ -1,68 +1,82 @@
-## 1. Git Commit Convention for AI Agents
+# Contributing
 
-**Target Audience:** All AI Coding Agents and Human Developers working on this repository.
+This guide describes how changes are made in this repository. The same rules apply to people and to AI coding agents.
 
-## Core Rules
+## Development Setup
 
-1. **Language:** All commit messages MUST be written in **English**. No exceptions.
-2. **Format:** You MUST follow the [Conventional Commits](https://www.conventionalcommits.org/) specification.
-3. **Structure:** `<type>[optional scope]: <description>`
-4. **CI Skipping:** Commits that do not affect the pipeline's production logic (e.g., changes to TODO files, documentation, or other non-code files) MUST include the `[skip ci]` tag in the commit message to prevent unnecessary CI pipeline runs.
+The project uses Python 3.13 and [uv](https://docs.astral.sh/uv/). Install the dependencies, including the development tools:
 
-## Allowed Commit Types (Tags)
+```bash
+uv sync --dev
+```
 
-* **`feat:`** – A new feature or functionality (e.g., `feat: add matches data extraction from API-Football`).
-* **`fix:`** – A bug fix (e.g., `fix: resolve rate limit handling in requests`).
-* **`chore:`** – Maintenance tasks, project setup, dependency updates. Code changes that do not affect production logic (e.g., `chore: setup project folder structure and python virtual environment`).
-* **`refactor:`** – Code changes that neither fix a bug nor add a feature, but improve code structure (e.g., `refactor: extract s3 upload logic to a separate function`).
-* **`docs:`** – Documentation changes only (e.g., `docs: update setup instructions in README`).
-* **`style:`** – Formatting, missing semi-colons, whitespace, etc. No logic changes.
-* **`test:`** – Adding or modifying tests.
+Environment variables, infrastructure and the Airflow stack are described in the README section [Setup & Quickstart](README.md#-setup--quickstart).
 
-## Description Guidelines
+## Checks Before a Pull Request
 
-* Write in the **imperative, present tense**: use "add" not "added" or "adds", use "fix" not "fixed".
-* Do not capitalize the first letter of the description.
-* Do not place a period (`.`) at the end of the description.
+CI runs these checks on every pull request to `main`. Run them locally first:
 
-## Examples
+```bash
+uv run ruff check src/ tests/
+uv run ruff format --check src/ tests/
+uv run pytest tests/
+```
 
-* `chore: initialize ingest directory structure and .env template`
-* `feat(terraform): configure aws s3 bucket and iam user`
-* `fix(api): correct json parsing logic for teams endpoint`
-* `docs: update TODO with databricks transformation task [skip ci]`
+The integration tests run the dbt models against a real ClickHouse in a temporary database. They are skipped unless `RUN_INTEGRATION_TESTS=1` is set and need the `CLICKHOUSE_*` variables:
 
-## 2. Issue Convention
+```bash
+RUN_INTEGRATION_TESTS=1 uv run pytest tests/integration
+```
 
-* **Language:** English.
-* **Title Format:** `<Type>: <Description>`
-  * Prefix and description MUST start with a capital letter (Capital Case / Title Case).
-  * Common types: `Feature:`, `Fix:`, `Chore:`.
-  * *Example:* `Feature: Implement Parent Orchestration Flow for Automated Data Ingestion`
-* **Body Requirements:**
-  * Context / Description.
-  * Task checklist (`- [ ]`).
-  * Acceptance Criteria / Definition of Done (`- [ ]`).
+## Workflow
 
----
+1. Open an issue that describes the change.
+2. Create a branch from the latest `main`.
+3. Commit the change and open a pull request that closes the issue.
+4. Merge it with **Merge pull request** into `main`, then delete the remote branch.
 
-## 3. Pull Request (PR) Convention
+## Branch Names
 
-* **Language:** English.
-* **Title Format:** `<Type>(<scope>): <Description>`
-  * The type prefix and the description after the colon MUST start with a capital letter.
-  * *Example:* `Feature(airflow): Implement data ingestion DAG`
-* **Body Requirements:**
-  * Must contain a brief summary of implemented changes.
-  * Must link and automatically close the target issue using closing keywords (e.g., `Closes #<issue-id>`).
-* **Lifecycle:** Merge via **Merge pull request** into `main`, then delete the remote feature branch.
+A branch name is a category prefix, a slash and a short description in kebab-case:
 
-## 4. Branch Naming Convention
+* `feature/<short-description>`: new capabilities, flows or pipelines (e.g. `feature/airflow-ingestion-dag`, `feature/scouting-mart`).
+* `fix/<short-description>`: bug fixes (e.g. `fix/rate-limit-retry`).
+* `chore/<short-description>`: repository maintenance, CI/CD, dependency upgrades and documentation.
 
-All feature branches must start with a category prefix followed by a slash and a short descriptive name in **kebab-case**:
+## Commit Messages
 
-* `feature/<short-description>` – for new capabilities, flows, or pipelines (e.g., `feature/airflow-ingestion-dag`, `feature/scouting-mart`).
-* `fix/<short-description>` – for bug fixes (e.g., `fix/rate-limit-retry`).
-* `chore/<short-description>` – for repo maintenance, CI/CD, or dependency upgrades.
+Commit messages are written in English and follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>[optional scope]: <description>`.
 
-Rule: Always branch off the latest `main` branch.
+Types:
+
+* `feat`: a new feature (e.g. `feat: add matches data extraction from API-Football`).
+* `fix`: a bug fix (e.g. `fix: resolve rate limit handling in requests`).
+* `refactor`: a code change that neither fixes a bug nor adds a feature (e.g. `refactor: extract s3 upload logic to a separate function`).
+* `test`: adding or changing tests.
+* `docs`: documentation only (e.g. `docs: update setup instructions in README`).
+* `style`: formatting and whitespace, no logic changes.
+* `chore`: maintenance, project setup and dependency updates that do not change production logic.
+
+The description:
+
+* uses the imperative, present tense: "add", not "added" or "adds";
+* starts with a lowercase letter;
+* has no period at the end.
+
+A commit that does not change the pipeline's production logic (documentation, TODO notes and other non-code files) ends with `[skip ci]`, so CI does not run for it:
+
+```
+docs: update setup instructions in README [skip ci]
+```
+
+## Issues
+
+* Written in English.
+* Title: `<Type>: <Description>`, both parts capitalized, e.g. `Feature: Implement Parent Orchestration Flow for Automated Data Ingestion`. Common types are `Feature`, `Fix` and `Chore`.
+* Body: the context of the change, a task checklist (`- [ ]`) and acceptance criteria (`- [ ]`).
+
+## Pull Requests
+
+* Written in English.
+* Title: `<Type>(<scope>): <Description>`, with the type and the description capitalized, e.g. `Feature(airflow): Implement data ingestion DAG`.
+* Body: a short summary of the changes and a closing keyword for the issue, e.g. `Closes #42`.
