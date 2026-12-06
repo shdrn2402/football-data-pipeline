@@ -169,6 +169,8 @@ _AIRFLOW_WWW_USER_PASSWORD=your_airflow_password
 # Host user ID (id -u) and docker group ID (getent group docker | cut -d: -f3)
 AIRFLOW_UID=your_local_user_UID
 AIRFLOW_DOCKER_GID=your_docker_group_gid
+# Absolute host path of configs/, mounted into the task containers
+FOOTBALL_CONFIG_HOST_DIR=/absolute/path/to/football-data-pipeline/configs
 FERNET_KEY=your_fernet_key_here
 AIRFLOW__API_AUTH__JWT_SECRET=your_generated_jwt_secret_here
 AIRFLOW__API_AUTH__JWT_ISSUER=football-data-pipeline
@@ -200,6 +202,8 @@ docker compose --env-file .env -f orchestration/airflow/compose.yaml up -d
 ```
 
 Variables exported in your shell take precedence over `.env` here, so unset your own `AWS_*` variables before launching, or Airflow receives them instead of the data loader keys.
+
+Tasks read `configs/` from the host through `FOOTBALL_CONFIG_HOST_DIR`, so a config change applies to the next run; rebuild the image only after code changes.
 
 | Service | Address |
 | :--- | :--- |

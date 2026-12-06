@@ -27,7 +27,7 @@ uv run football-warehouse build-staging --league-id 88 --season 2023 --snapshot-
 Orchestration stack:
 
 ```bash
-docker build -t football-pipeline:latest .   # required: DAGs run this image, rebuild after code changes
+docker build -t football-pipeline:latest .   # required: DAGs run this image, rebuild after code changes (configs/ is mounted, not baked in)
 docker compose --env-file .env -f orchestration/airflow/compose.yaml up -d
 ```
 
@@ -70,7 +70,7 @@ ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → Cl
 - Data model: `raw_fixtures` and `stg_fixtures` are `ReplacingMergeTree(ingested_at)` partitioned by `(league_id, season)` — always read them with `FINAL`. `ORDER BY` is the dedup key (raw: per snapshot; stg: per match). Don't partition by match date (rescheduled matches would duplicate across partitions). See README "ClickHouse Data Model" for rationale.
 
 **Orchestration** — Airflow (`orchestration/airflow/dags/`) launches the `football-pipeline:latest` container via `DockerOperator` over the mounted docker socket. No business logic lives in DAGs.
-- `football_dimensions` (Mondays 05:00 UTC: player profiles) and `football_facts` (daily 06:00 UTC: fixtures, match details, injuries, then `build_mart`), both Airflow only and created paused, load one season of the `tracked` leagues from `configs/config.yaml`, which compose mounts read-only at `/opt/football/configs`. Dimensions run first for a new season, as ages come from the profiles. `sidelined` is not loaded by any DAG (no mart field uses it); its CLI, loader and models stay for manual checks. Each stage is a task group (`plan` → mapped `run`) built by `dags/football_dag.py`; commands are built in `dags/football_commands.py`, which has no Airflow imports and is unit tested. `extract_*` stages use pool `api_football`, others pool `warehouse` (created by `airflow-init`). Params: `season`, `league_ids`, `snapshot_date`, `replay`, and `as_of_date` for facts.
+- `football_dimensions` (Mondays 05:00 UTC: player profiles) and `football_facts` (daily 06:00 UTC: fixtures, match details, injuries, then `build_mart`), both Airflow only and created paused, load one season of the `tracked` leagues from `configs/config.yaml`, which compose mounts read-only at `/opt/football/configs`; task containers get the same host folder at `/app/configs` (`FOOTBALL_CONFIG_HOST_DIR`), so they never read the copy baked into the image. Dimensions run first for a new season, as ages come from the profiles. `sidelined` is not loaded by any DAG (no mart field uses it); its CLI, loader and models stay for manual checks. Each stage is a task group (`plan` → mapped `run`) built by `dags/football_dag.py`; commands are built in `dags/football_commands.py`, which has no Airflow imports and is unit tested. `extract_*` stages use pool `api_football`, others pool `warehouse` (created by `airflow-init`). Params: `season`, `league_ids`, `snapshot_date`, `replay`, and `as_of_date` for facts.
 - `match_details` downloads matches not stored yet, then stored ones played within `refresh_days` (0 with `--as-of-date`).
 - A task that fails after its retries sends a Slack message (`dags/football_alerts.py`, unit tested), only if `SLACK_WEBHOOK_URL` is an `https://` address; compose makes it the connection `slack_webhook_conn`.
 - Warehouse tasks join the fixed Docker network `football_airflow` to reach the `clickhouse` service; API tasks use `bridge`.
