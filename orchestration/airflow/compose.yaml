@@ -28,6 +28,9 @@ x-airflow-common: &airflow-common
     AIRFLOW_CONN_SLACK_WEBHOOK_CONN: '{"conn_type": "slackwebhook", "password": "${SLACK_WEBHOOK_URL:-}"}'
     AIRFLOW_VAR_LANDING_BUCKET_NAME: ${AWS_S3_LANDING_BUCKET_NAME}
     AIRFLOW_VAR_API_DELAY_SECONDS: ${API_DELAY_SECONDS:-}
+    # --- Task containers ---
+    # Host path of configs/, mounted into the task containers by the DAGs.
+    FOOTBALL_CONFIG_HOST_DIR: ${FOOTBALL_CONFIG_HOST_DIR:?set FOOTBALL_CONFIG_HOST_DIR in .env to the absolute host path of configs/}
   group_add:
     - "${AIRFLOW_DOCKER_GID:-999}"
   volumes:

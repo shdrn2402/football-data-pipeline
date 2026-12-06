@@ -12,12 +12,20 @@ import yaml
 from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.providers.slack.notifications.slack_webhook import SlackWebhookNotifier
 from airflow.sdk import Param, TaskGroup, get_current_context, task
+from docker.types import Mount
 from football_alerts import CONNECTION_ID, MESSAGE, alerts_enabled
 
 CONFIG_PATH = os.environ.get(
     "FOOTBALL_CONFIG_PATH", "/opt/football/configs/config.yaml"
 )
 TRACKED = yaml.safe_load(Path(CONFIG_PATH).read_text())["tracked"]
+# The task containers read the same host config as the DAG, not the copy in the image.
+CONFIG_MOUNT = Mount(
+    target="/app/configs",
+    source=os.environ["FOOTBALL_CONFIG_HOST_DIR"],
+    type="bind",
+    read_only=True,
+)
 
 AWS_ENV = {
     "AWS_ACCESS_KEY_ID": "{{ conn.aws_s3_conn.login }}",
@@ -118,6 +126,7 @@ def chain_stages(builder: Callable[..., dict], stages: list[str]) -> None:
                 docker_url="unix://var/run/docker.sock",
                 network_mode=network,
                 environment=environment,
+                mounts=[CONFIG_MOUNT],
             ).expand(command=plan(stage))
         return group
 
