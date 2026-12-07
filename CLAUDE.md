@@ -27,7 +27,7 @@ uv run football-warehouse build-staging --league-id 88 --season 2023 --snapshot-
 Orchestration stack:
 
 ```bash
-docker build -t football-pipeline:latest .   # required: DAGs run this image, rebuild after code changes (configs/ is mounted, not baked in)
+docker build -t football-pipeline:latest .   # required: DAGs run this image, rebuild after code changes (DAG tasks mount configs/ from the host over the copy in the image)
 docker compose --env-file .env -f orchestration/airflow/compose.yaml up -d
 ```
 
