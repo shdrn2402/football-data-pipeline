@@ -4,9 +4,8 @@ x-airflow-common: &airflow-common
   env_file:
     - ${ENV_FILE_PATH:-../../.env}
   environment: &airflow-common-env
-    # --- Paths & Dependencies ---
+    # --- Paths ---
     AIRFLOW_CONFIG: '/opt/airflow/config/airflow.cfg'
-    _PIP_ADDITIONAL_REQUIREMENTS: ${_PIP_ADDITIONAL_REQUIREMENTS:-apache-airflow-providers-docker apache-airflow-providers-amazon}
     # --- Database (Metastore) ---
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_POSTGRES_USER}:${AIRFLOW_POSTGRES_PASSWORD}@postgres/${AIRFLOW_POSTGRES_DB}
     # --- Security & Auth ---
