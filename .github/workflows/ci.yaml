@@ -41,10 +41,10 @@ jobs:
         run: uv sync --frozen --dev
 
       - name: Run linter
-        run: uv run ruff check src/ tests/
+        run: uv run ruff check src/ tests/ orchestration/
 
       - name: Run code formatting check
-        run: uv run ruff format --check src/ tests/
+        run: uv run ruff format --check src/ tests/ orchestration/
 
       - name: Run unit tests
         run: uv run pytest tests/
@@ -56,3 +56,28 @@ jobs:
           CLICKHOUSE_USER: ci
           CLICKHOUSE_PASSWORD: ci
           CLICKHOUSE_DB: ci
+
+  # Loads the DAGs in the Airflow image of the compose file, so an import error
+  # fails CI instead of silently removing a DAG from Airflow.
+  dag-parse:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Parse Airflow DAGs
+        run: |
+          docker run --rm -i \
+            -v "$PWD:/repo:ro" -w /repo \
+            -e PYTHONPATH=/repo/orchestration/airflow/dags \
+            -e AIRFLOW__CORE__DAGS_FOLDER=/repo/orchestration/airflow/dags \
+            -e FOOTBALL_CONFIG_PATH=/repo/configs/config.yaml \
+            -e FOOTBALL_CONFIG_HOST_DIR=/repo/configs \
+            --entrypoint python apache/airflow:3.3.2-python3.13 - <<'PY'
+          from airflow.dag_processing.dagbag import DagBag
+
+          bag = DagBag()
+          assert not bag.import_errors, bag.import_errors
+          assert set(bag.dag_ids) == {"football_dimensions", "football_facts"}, bag.dag_ids
+          print("DAGs parsed:", sorted(bag.dag_ids))
+          PY
