@@ -180,7 +180,7 @@ CLICKHOUSE_HOST=localhost
 CLICKHOUSE_PORT=8123
 CLICKHOUSE_USER=clickhouse
 CLICKHOUSE_PASSWORD=your_clickhouse_db_password
-CLICKHOUSE_DB=clickhouse
+CLICKHOUSE_DB=clickhouse_db_name
 # Read-only user of the dashboard (create-dashboard-user)
 CLICKHOUSE_DASHBOARD_USER=dashboard
 CLICKHOUSE_DASHBOARD_PASSWORD=your_dashboard_password
@@ -293,10 +293,10 @@ To test it, trigger `football_dimensions` with `replay` and a `snapshot_date` th
 
 The pause between requests is `0.5` seconds by default (the plan allows 300 requests per minute); `API_DELAY_SECONDS` in `.env` overrides it.
 
-Check the result in the ClickHouse SQL UI. It connects to the `default` database, so qualify tables with your `CLICKHOUSE_DB` (`clickhouse` in `env.example`):
+Check the result in the ClickHouse SQL UI. It connects to the `default` database, so qualify tables with your `CLICKHOUSE_DB` (`football` here):
 ```sql
 SELECT league_id, season, uniqExact(fixture_id) AS matches, uniqExact(player_id) AS players
-FROM clickhouse.stg_player_matches
+FROM football.stg_player_matches
 GROUP BY league_id, season
 ORDER BY season, league_id;
 ```
@@ -354,8 +354,8 @@ Each S3 path contains `date=<snapshot date>`, the date of the extraction run rat
 **Re-runs and duplicates.** Replacement happens during background merges, so duplicates can physically exist for a while. Read `raw_fixtures` and `stg_fixtures` with `FINAL`, as the pipeline does:
 
 ```sql
-SELECT count() AS physical_rows, uniqExact(fixture_id) AS matches FROM clickhouse.stg_fixtures;  -- rows may exceed matches
-SELECT count() FROM clickhouse.stg_fixtures FINAL;  -- always one row per match
+SELECT count() AS physical_rows, uniqExact(fixture_id) AS matches FROM football.stg_fixtures;  -- rows may exceed matches
+SELECT count() FROM football.stg_fixtures FINAL;  -- always one row per match
 ```
 
 After the bulk load and repeated runs, `stg_fixtures` physically held 17,860 rows, while `FINAL` returned one row for each of the 16,390 matches:
