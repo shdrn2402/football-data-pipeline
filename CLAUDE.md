@@ -8,11 +8,13 @@ Python 3.13, managed with `uv`. CI (`.github/workflows/ci.yaml`, runs on PRs to 
 
 ```bash
 uv sync --frozen --dev
-uv run ruff check src/ tests/
-uv run ruff format --check src/ tests/
+uv run ruff check src/ tests/ orchestration/
+uv run ruff format --check src/ tests/ orchestration/
 uv run pytest tests/
 RUN_INTEGRATION_TESTS=1 uv run pytest tests/integration   # dbt models; needs a ClickHouse and CLICKHOUSE_* variables
 ```
+
+A separate CI job, `dag-parse`, loads `orchestration/airflow/dags/` with `DagBag` in the `apache/airflow:3.3.2-python3.13` image and fails on an import error or if `football_dimensions` or `football_facts` is missing. The image tag is set both there and in the compose file: change both when upgrading Airflow.
 
 Single test: `uv run pytest tests/unit/test_warehouse.py::test_load_fixtures_fails_on_empty_snapshot`
 
