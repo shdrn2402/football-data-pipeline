@@ -162,6 +162,16 @@ def load_raw_snapshot(params: dict, sql_file: str = "load_raw_fixtures.sql") -> 
     logger.info(f"Executed {sql_file}.")
 
 
+def delete_if_present(table: str, condition: str, params: dict) -> None:
+    """Deletes the matching rows, running the DELETE only if there are any.
+
+    In ClickHouse a DELETE is a mutation even when it matches nothing, so a load
+    of a new snapshot would add an empty one to system.mutations.
+    """
+    if int(execute(f"SELECT count() FROM {table} WHERE {condition}", params)):
+        execute(f"DELETE FROM {table} WHERE {condition}", params)
+
+
 def load_fixtures(league_id: int, season: int, snapshot_date: str) -> None:
     """Loads one fixtures snapshot from S3 into the raw table.
 
@@ -181,12 +191,7 @@ def load_fixtures(league_id: int, season: int, snapshot_date: str) -> None:
     run_sql_file("create_tables.sql")
     # A row without a fixture ID is never replaced by a corrected one, so a row
     # left by a failed load would fail every later run of the same snapshot.
-    # A DELETE is a mutation even when it matches nothing, so count first.
-    zero_id_filter = f"{SNAPSHOT_FILTER} AND fixture_id = 0"
-    if int(
-        execute(f"SELECT count() FROM raw_fixtures WHERE {zero_id_filter}", snapshot)
-    ):
-        execute(f"DELETE FROM raw_fixtures WHERE {zero_id_filter}", snapshot)
+    delete_if_present("raw_fixtures", f"{SNAPSHOT_FILTER} AND fixture_id = 0", snapshot)
     load_raw_snapshot(params)
 
     loaded = int(
@@ -251,7 +256,7 @@ def load_transfermarkt(snapshot_date: str) -> None:
         )
         table = f"raw_transfermarkt_{dataset}"
         snapshot_filter = "snapshot_date = {snapshot_date:Date}"
-        execute(f"DELETE FROM {table} WHERE {snapshot_filter}", snapshot)
+        delete_if_present(table, snapshot_filter, snapshot)
         load_raw_snapshot({**snapshot, "s3_url": s3_url}, f"load_{table}.sql")
         loaded = int(
             execute(
@@ -287,7 +292,7 @@ def load_player_snapshot(
     run_sql_file("create_tables.sql")
     # A team snapshot holds a part of the league, so only a league load replaces all.
     if team_id is None:
-        execute(f"DELETE FROM raw_{dataset} WHERE {SNAPSHOT_FILTER}", snapshot)
+        delete_if_present(f"raw_{dataset}", SNAPSHOT_FILTER, snapshot)
     load_raw_snapshot({**snapshot, "s3_url": s3_url}, f"load_raw_{dataset}.sql")
 
     loaded = int(
