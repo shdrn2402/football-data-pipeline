@@ -149,6 +149,24 @@ def test_match_objects_are_loaded_in_batches(monkeypatch, changed, selectors):
     ]
 
 
+@pytest.mark.parametrize(("matching", "deletes"), [("3", True), ("0", False)])
+def test_delete_runs_only_when_rows_match(monkeypatch, matching, deletes):
+    statements = []
+
+    def fake_execute(statement, params=None):
+        statements.append(statement)
+        return matching
+
+    monkeypatch.setattr(clickhouse, "execute", fake_execute)
+
+    clickhouse.delete_if_present("raw_players", "snapshot_date = '2026-11-27'", {})
+
+    assert statements[0] == (
+        "SELECT count() FROM raw_players WHERE snapshot_date = '2026-11-27'"
+    )
+    assert any(s.startswith("DELETE") for s in statements) == deletes
+
+
 @pytest.mark.parametrize(
     ("dataset", "team_id", "loaded", "deletes", "fails"),
     [
@@ -169,6 +187,10 @@ def test_load_player_snapshot(monkeypatch, dataset, team_id, loaded, deletes, fa
     monkeypatch.setattr(clickhouse, "execute", fake_execute)
     monkeypatch.setattr(clickhouse, "run_sql_file", lambda *args: None)
     monkeypatch.setattr(clickhouse, "load_raw_snapshot", lambda *args: None)
+    deleted = []
+    monkeypatch.setattr(
+        clickhouse, "delete_if_present", lambda table, *args: deleted.append(table)
+    )
     arguments = (dataset, 88, 2023, "2026-11-27", team_id)
 
     if fails:
@@ -177,4 +199,4 @@ def test_load_player_snapshot(monkeypatch, dataset, team_id, loaded, deletes, fa
     else:
         clickhouse.load_player_snapshot(*arguments)
 
-    assert any(s.startswith("DELETE") for s in statements) == deletes
+    assert deleted == ([f"raw_{dataset}"] if deletes else [])
