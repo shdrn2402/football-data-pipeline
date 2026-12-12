@@ -181,10 +181,12 @@ def load_fixtures(league_id: int, season: int, snapshot_date: str) -> None:
     run_sql_file("create_tables.sql")
     # A row without a fixture ID is never replaced by a corrected one, so a row
     # left by a failed load would fail every later run of the same snapshot.
-    execute(
-        f"DELETE FROM raw_fixtures WHERE {SNAPSHOT_FILTER} AND fixture_id = 0",
-        snapshot,
-    )
+    # A DELETE is a mutation even when it matches nothing, so count first.
+    zero_id_filter = f"{SNAPSHOT_FILTER} AND fixture_id = 0"
+    if int(
+        execute(f"SELECT count() FROM raw_fixtures WHERE {zero_id_filter}", snapshot)
+    ):
+        execute(f"DELETE FROM raw_fixtures WHERE {zero_id_filter}", snapshot)
     load_raw_snapshot(params)
 
     loaded = int(

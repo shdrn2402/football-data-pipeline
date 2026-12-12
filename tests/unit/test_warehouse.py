@@ -75,12 +75,23 @@ def test_load_raw_snapshot_sends_escaped_keys_outside_params(monkeypatch):
     assert captured["params"] == {"s3_url": "https://example/data.json"}
 
 
-def test_load_fixtures_cleans_unreplaceable_rows_before_loading(monkeypatch):
+@pytest.mark.parametrize(
+    ("zero_id_rows", "expected"),
+    [
+        ("2", ["create_tables.sql", "delete", "load raw"]),
+        ("0", ["create_tables.sql", "load raw"]),
+    ],
+)
+def test_load_fixtures_deletes_unreplaceable_rows_only_when_present(
+    monkeypatch, zero_id_rows, expected
+):
     steps = []
 
     def fake_execute(statement, params=None):
         if statement.startswith("DELETE"):
             steps.append("delete")
+        if "fixture_id = 0" in statement:
+            return zero_id_rows
         return "380"
 
     monkeypatch.setenv("AWS_S3_LANDING_BUCKET_NAME", "test-bucket")
@@ -94,7 +105,7 @@ def test_load_fixtures_cleans_unreplaceable_rows_before_loading(monkeypatch):
 
     clickhouse.load_fixtures(39, 2023, "2026-11-07")
 
-    assert steps == ["create_tables.sql", "delete", "load raw"]
+    assert steps == expected
 
 
 def test_only_new_or_changed_match_objects_are_loaded(monkeypatch):
