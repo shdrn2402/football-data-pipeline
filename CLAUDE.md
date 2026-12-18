@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. It is the single source of project facts for every agent; roles, secrets and handover rules shared by all agents are in AGENTS.md:
+
+@AGENTS.md
 
 ## Commands
 
