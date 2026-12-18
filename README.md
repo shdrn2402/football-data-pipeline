@@ -92,6 +92,7 @@ football-data-pipeline/
 ├── tests/
 │   ├── unit/                 # No external services
 │   └── integration/          # dbt models and dashboard queries on a real ClickHouse
+├── AGENTS.md                 # Rules shared by all AI agents
 ├── CLAUDE.md                 # Project guide for Claude Code
 ├── CONTRIBUTING.md           # Workflow and conventions
 ├── Dockerfile                # Container build (Python 3.13 + uv, non-root user)
