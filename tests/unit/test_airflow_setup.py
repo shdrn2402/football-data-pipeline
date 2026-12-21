@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -50,6 +51,39 @@ def test_compose_passes_no_connection_in_the_environment(compose):
     for name, service in compose["services"].items():
         keys = service.get("environment", {})
         assert not [key for key in keys if key.startswith("AIRFLOW_CONN_")], name
+
+
+def test_each_service_gets_only_the_variables_it_needs(compose):
+    services = compose["services"]
+    assert not [name for name, service in services.items() if "env_file" in service]
+    common = {
+        "AIRFLOW_POSTGRES_USER",
+        "AIRFLOW_POSTGRES_PASSWORD",
+        "AIRFLOW_POSTGRES_DB",
+        "FERNET_KEY",
+        "AIRFLOW__API_AUTH__JWT_SECRET",
+        "AIRFLOW__API_AUTH__JWT_ISSUER",
+        "AWS_S3_LANDING_BUCKET_NAME",
+        "API_DELAY_SECONDS",
+        "FOOTBALL_CONFIG_HOST_DIR",
+    }
+    # The services that run DAG files check the webhook to turn alerts on.
+    expected = {
+        "airflow-apiserver": common,
+        "airflow-triggerer": common,
+        "airflow-scheduler": common | {"SLACK_WEBHOOK_URL"},
+        "airflow-dag-processor": common | {"SLACK_WEBHOOK_URL"},
+    }
+    for name, variables in expected.items():
+        values = " ".join(map(str, services[name]["environment"].values()))
+        assert set(re.findall(r"\$\{(\w+)", values)) == variables, name
+
+
+def test_compose_lists_every_variable_the_setup_script_reads(compose):
+    environment = compose["services"]["airflow-init"]["environment"]
+    assert airflow_setup.insecure_secrets(environment) == []
+    connections = airflow_setup.build_connections(environment)
+    assert connections["slack_webhook_conn"]["password"]
 
 
 def test_services_start_only_after_the_whole_setup_succeeded(compose):
