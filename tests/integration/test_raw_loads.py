@@ -296,6 +296,79 @@ def test_league_and_team_snapshots_replace_only_themselves(
     assert loaded() == [[0, 8], [194, 7]]
 
 
+def test_a_failed_load_keeps_the_stored_snapshot(config, monkeypatch):
+    players = [{"player": {"id": 7}}, {"player": {"id": 8}}]
+    ingest(monkeypatch, config, "players_statistics", players)
+    clickhouse.load_player_snapshot("players", LEAGUE, SEASON, SNAPSHOT)
+    before = rows("*", "raw_players")
+    ingest(monkeypatch, config, "players_statistics", players[:1])
+
+    def fail(*_):
+        raise RuntimeError("S3 is unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(clickhouse, "load_raw_snapshot", fail)
+        with pytest.raises(RuntimeError, match="S3 is unavailable"):
+            clickhouse.load_player_snapshot("players", LEAGUE, SEASON, SNAPSHOT)
+    assert rows("*", "raw_players") == before
+
+    # A failure after the insert leaves the old rows beside the new ones.
+    with monkeypatch.context() as patch:
+        patch.setattr(clickhouse, "delete_if_present", fail)
+        with pytest.raises(RuntimeError, match="S3 is unavailable"):
+            clickhouse.load_player_snapshot("players", LEAGUE, SEASON, SNAPSHOT)
+    assert rows("toUInt32(player_id)", "raw_players") == [[7], [8]]
+
+    clickhouse.load_player_snapshot("players", LEAGUE, SEASON, SNAPSHOT)
+    assert rows("toUInt32(player_id)", "raw_players") == [[7]]
+
+
+def test_an_emptied_injuries_snapshot_removes_the_stored_rows(config, monkeypatch):
+    item = {"player": {"id": 7}, "fixture": {"id": 1}}
+    ingest(monkeypatch, config, "injuries", [item])
+    clickhouse.load_player_snapshot("injuries", LEAGUE, SEASON, SNAPSHOT)
+    assert len(rows("*", "raw_injuries")) == 1
+
+    ingest(monkeypatch, config, "injuries", [])
+    clickhouse.load_player_snapshot("injuries", LEAGUE, SEASON, SNAPSHOT)
+
+    assert rows("*", "raw_injuries") == []
+
+
+def test_a_players_snapshot_without_rows_does_not_replace_the_stored_one(
+    config, monkeypatch
+):
+    ingest(monkeypatch, config, "players_statistics", [{"player": {"id": 7}}])
+    clickhouse.load_player_snapshot("players", LEAGUE, SEASON, SNAPSHOT)
+    [item] = stored(config, "players_statistics")
+    envelope = json.loads(item.get()["Body"].read())
+    envelope["_metadata"]["ingested_at"] = "2099-01-01T00:00:00+00:00"
+    envelope["payload"]["response"] = []
+    item.put(Body=json.dumps(envelope))
+
+    with pytest.raises(ValueError, match="No rows found"):
+        clickhouse.load_player_snapshot("players", LEAGUE, SEASON, SNAPSHOT)
+
+    assert rows("toUInt32(player_id)", "raw_players") == [[7]]
+
+
+@pytest.mark.parametrize("dataset", ["players", "injuries"])
+def test_loading_the_same_object_again_changes_nothing(config, monkeypatch, dataset):
+    endpoint = "injuries" if dataset == "injuries" else "players_statistics"
+    items = [
+        {"player": {"id": 7}, "fixture": {"id": 1}},
+        {"player": {"id": None}, "fixture": {"id": 1}},
+    ]
+    ingest(monkeypatch, config, endpoint, items)
+    clickhouse.load_player_snapshot(dataset, LEAGUE, SEASON, SNAPSHOT)
+    before = rows("*", f"raw_{dataset}")
+
+    clickhouse.load_player_snapshot(dataset, LEAGUE, SEASON, SNAPSHOT)
+
+    assert len(before) == 2
+    assert rows("*", f"raw_{dataset}") == before
+
+
 def test_transfermarkt_keeps_the_dates_of_the_file(config, monkeypatch):
     # An extra column, as the real files have more than the warehouse reads.
     files = {

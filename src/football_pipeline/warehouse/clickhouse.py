@@ -11,6 +11,7 @@ from football_pipeline.storage.s3 import (
     add_filter_partitions,
     build_s3_key,
     list_s3_objects,
+    read_json_from_s3,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,8 @@ SNAPSHOT_FILTER = (
 )
 # A league and a team snapshot of one date are separate, team 0 is the whole league.
 SCOPED_SNAPSHOT_FILTER = f"{SNAPSHOT_FILTER} AND snapshot_team_id = {{team_id:UInt32}}"
+# The time written into an S3 object, parsed the way the load_raw_*.sql files do it.
+OBJECT_TIME = "parseDateTime64BestEffort({ingested_at:String}, 3, 'UTC')"
 
 
 def read_statements(file_name: str) -> list[str]:
@@ -119,24 +122,23 @@ def build_s3_url(s3_key: str) -> str:
     return f"https://{bucket}.s3.{region}.amazonaws.com/{s3_key}"
 
 
-def build_snapshot_url(endpoint: str, filters: dict, snapshot_date: str) -> str:
-    """Builds the URL of one snapshot written by the ingestion step.
+def build_snapshot_key(endpoint: str, filters: dict, snapshot_date: str) -> str:
+    """Builds the key of one snapshot written by the ingestion step.
 
     The object key comes from the same s3_template that ingestion writes with.
     """
     template = read_config()["api"]["endpoints"][endpoint]["s3_template"]
-    s3_key = build_s3_key(
+    return build_s3_key(
         add_filter_partitions(template, filters),
         snapshot_date=snapshot_date,
         **filters,
     )
-    return build_s3_url(s3_key)
 
 
 def build_fixtures_s3_url(league_id: int, season: int, snapshot_date: str) -> str:
     """Builds the URL of one fixtures snapshot."""
     filters = {"league": league_id, "season": season}
-    return build_snapshot_url("fixtures", filters, snapshot_date)
+    return build_s3_url(build_snapshot_key("fixtures", filters, snapshot_date))
 
 
 def escape_sql_string(value: str) -> str:
@@ -280,30 +282,43 @@ def load_player_snapshot(
     """Replaces one players, sidelined or injuries snapshot in its raw table.
 
     A team snapshot is kept beside that of its league, neither replaces the other.
+    The new rows go in before the older ones are deleted, so a load that fails
+    halfway never leaves the snapshot empty and the next run completes it.
 
     Raises:
         ValueError: If a players or sidelined snapshot loaded no rows.
+        botocore.exceptions.ClientError: If the S3 object cannot be read.
     """
     filters = {"league": league_id, "season": season}
     if team_id is not None:
         filters["team"] = team_id
-    s3_url = build_snapshot_url(SNAPSHOT_DATASETS[dataset], filters, snapshot_date)
+    s3_key = build_snapshot_key(SNAPSHOT_DATASETS[dataset], filters, snapshot_date)
+    s3_url = build_s3_url(s3_key)
+    # The rows cannot tell the time of the object, as an injuries snapshot may be empty.
+    # Read before the insert, so an object replaced in between only looks newer.
+    envelope = read_json_from_s3(os.environ["AWS_S3_LANDING_BUCKET_NAME"], s3_key)
     snapshot = {
         "league_id": league_id,
         "season": season,
         "snapshot_date": snapshot_date,
         "team_id": team_id or 0,
+        "ingested_at": envelope["_metadata"]["ingested_at"],
     }
     run_sql_file("create_tables.sql")
-    delete_if_present(f"raw_{dataset}", SCOPED_SNAPSHOT_FILTER, snapshot)
     load_raw_snapshot({**snapshot, "s3_url": s3_url}, f"load_raw_{dataset}.sql")
 
     loaded = int(
         execute(
-            f"SELECT count() FROM raw_{dataset} FINAL WHERE {SCOPED_SNAPSHOT_FILTER}",
+            f"SELECT count() FROM raw_{dataset} FINAL WHERE {SCOPED_SNAPSHOT_FILTER} "
+            f"AND ingested_at >= {OBJECT_TIME}",
             snapshot,
         )
     )
     if loaded == 0 and dataset != "injuries":
         raise ValueError(f"No rows found in snapshot {s3_url}. Check the extract step.")
+    delete_if_present(
+        f"raw_{dataset}",
+        f"{SCOPED_SNAPSHOT_FILTER} AND ingested_at < {OBJECT_TIME}",
+        snapshot,
+    )
     logger.info(f"raw_{dataset} holds {loaded} rows of the snapshot.")

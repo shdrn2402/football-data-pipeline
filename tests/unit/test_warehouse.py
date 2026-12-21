@@ -191,13 +191,25 @@ def test_load_player_snapshot(monkeypatch, dataset, team_id, loaded, scope, fail
     monkeypatch.setenv("AWS_S3_LANDING_BUCKET_NAME", "test-bucket")
     monkeypatch.setattr(clickhouse, "execute", fake_execute)
     monkeypatch.setattr(clickhouse, "run_sql_file", lambda *args: None)
-    monkeypatch.setattr(clickhouse, "load_raw_snapshot", lambda *args: None)
-    deleted = []
+    monkeypatch.setattr(
+        clickhouse,
+        "read_json_from_s3",
+        lambda *args: {"_metadata": {"ingested_at": "2026-11-27T06:00:00+00:00"}},
+    )
+    steps = []
+    monkeypatch.setattr(
+        clickhouse, "load_raw_snapshot", lambda *args: steps.append("insert")
+    )
     monkeypatch.setattr(
         clickhouse,
         "delete_if_present",
-        lambda table, condition, params: deleted.append(
-            (table, "snapshot_team_id" in condition, params["team_id"])
+        lambda table, condition, params: steps.append(
+            (
+                table,
+                "snapshot_team_id" in condition,
+                "ingested_at <" in condition,
+                params["team_id"],
+            )
         ),
     )
     arguments = (dataset, 88, 2023, "2026-11-27", team_id)
@@ -205,10 +217,10 @@ def test_load_player_snapshot(monkeypatch, dataset, team_id, loaded, scope, fail
     if fails:
         with pytest.raises(ValueError, match="No rows found"):
             clickhouse.load_player_snapshot(*arguments)
+        assert steps == ["insert"]
     else:
         clickhouse.load_player_snapshot(*arguments)
-
-    assert deleted == [(f"raw_{dataset}", True, scope)]
+        assert steps == ["insert", (f"raw_{dataset}", True, True, scope)]
 
 
 def test_team_zero_cannot_replace_the_league_snapshot():
