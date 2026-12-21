@@ -1,6 +1,6 @@
--- Finished matches of the last days without player statistics: the section is empty, or
--- lists players without any count. Such a match is missing from the mart. Older ones
--- are known gaps of the source.
+-- Finished matches of the last days without player statistics. If the section is empty,
+-- the match is missing from the mart; if it lists players without any count, only
+-- their minutes are there. Older ones are known gaps of the source.
 {{ config(severity='warn') }}
 
 SELECT league_id, season, fixture_id

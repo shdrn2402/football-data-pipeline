@@ -13,6 +13,7 @@ FROM
             'player', 'id'
         ) AS player_id
     FROM {{ source('raw', 'raw_match_details') }} FINAL
+    WHERE {{ is_latest_match_version() }}
 )
 WHERE player_id != 0
 GROUP BY fixture_id, player_id

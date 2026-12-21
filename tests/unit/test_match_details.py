@@ -211,6 +211,8 @@ def test_a_response_without_a_detail_section_is_not_stored(monkeypatch):
         ({"players": [{"team": {"id": 33}}, {"team": {"id": 0}}]}, "team id"),
         ({"players": [{"team": {"id": 33}}, {"team": None}]}, "team id"),
         ({"players": [{"team": {"id": 33}}, {}]}, "team id"),
+        ({"players": [None]}, "team id"),
+        ({"league": {"id": "0", "season": 2023}}, "league id"),
     ],
 )
 def test_a_match_without_an_id_is_rejected_and_the_others_are_stored(

@@ -90,14 +90,23 @@ def find_fixtures_to_download(
     return new + recent
 
 
+def has_number(record: dict | None, name: str) -> bool:
+    """Tells whether a record holds a positive number, as every ID and season is."""
+    value = (record or {}).get(name)
+    return isinstance(value, int) and value > 0
+
+
 def find_missing_ids(item: dict) -> list[str]:
     """Returns the IDs of a match that are missing or 0, which the warehouse needs.
 
     An empty players section names no team, so it lacks none.
     """
-    league = item.get("league") or {}
-    missing = [f"league {name}" for name in ("id", "season") if not league.get(name)]
-    if any(not (side.get("team") or {}).get("id") for side in item["players"] or []):
+    league = item.get("league")
+    missing = [
+        f"league {name}" for name in ("id", "season") if not has_number(league, name)
+    ]
+    teams = [(side or {}).get("team") for side in item["players"] or []]
+    if not all(has_number(team, "id") for team in teams):
         missing.append("team id in players")
     return missing
 

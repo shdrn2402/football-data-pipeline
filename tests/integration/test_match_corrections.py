@@ -116,6 +116,30 @@ def test_a_match_that_moved_to_another_league_uses_its_latest_version(
             assert staged(table) == (["1\t40"] if sections == FULL else [])
 
 
+def test_an_old_version_without_a_team_id_does_not_block_a_moved_match(database):
+    insert_match(1, {**FULL, "players": [{"team": {"id": 0}, "players": [PLAYED]}]})
+    with pytest.raises(RuntimeError):
+        build_player_staging()
+
+    insert_match(2, FULL, league_id=40)
+    build_player_staging()
+
+    assert staged("stg_player_matches") == ["1\t40"]
+
+
+def test_a_match_that_fell_out_of_staging_returns_with_the_next_build(database):
+    # What an insert that fails right after the delete of dbt would leave.
+    insert_match(1, FULL)
+    build_player_staging()
+    for table in TABLES:
+        clickhouse.execute(f"DELETE FROM {table} WHERE fixture_id = 1")
+
+    build_player_staging()
+
+    for table in TABLES:
+        assert staged(table) == ["1\t88"]
+
+
 def test_a_failed_build_keeps_the_stored_rows(database):
     insert_match(1, FULL)
     insert_match(1, FULL, fixture_id=2)
