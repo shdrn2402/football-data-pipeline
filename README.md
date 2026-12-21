@@ -270,7 +270,7 @@ Both DAGs are created paused. Unpausing one schedules it for `ongoing_season`; k
 | :--- | :--- |
 | `season` | Season start year |
 | `league_ids` | Tracked leagues to load |
-| `snapshot_date` | Snapshot to write or replay, the run date if empty |
+| `snapshot_date` | Snapshot to write or replay, the run date if empty; a replay requires it |
 | `replay` | Load stored snapshots without calling the API |
 | `as_of_date` | `football_facts` only: ignore matches played after this date, to show incremental loading on a finished season. It cannot show rescheduling: the API returns the final state |
 
@@ -346,7 +346,7 @@ Player match rows by season and league (40 EFL Championship, 88 Eredivisie, 94 L
 
 **Layers.** Raw keeps the API responses as they came, in S3 under `raw/<source>/<endpoint>/...` and in `raw_*` tables. Staging parses, types and deduplicates them, one table per entity; this is where facts such as `stg_player_matches` and dimensions such as `stg_players` appear. The scouting mart is one wide table per player and season. Raw is organized by source, as one response can hold both facts and dimensions: player profiles come with `players_statistics`.
 
-Each S3 path contains `date=<snapshot date>`, the date of the extraction run rather than the day a match was played. It is normally the day the data was extracted; a catch-up run or a manual `--snapshot-date` can differ, and `_metadata.ingested_at` keeps the actual time. Every snapshot of a season stays in S3, and ClickHouse resolves them to one row per match.
+Each S3 path contains `date=<snapshot date>`, the date of the extraction run rather than the day a match was played. It is normally the day the data was extracted; a catch-up run or a manual `--snapshot-date` can differ, and `_metadata.ingested_at` keeps the actual time. The CLIs write it as `YYYY-MM-DD` and reject a date later than today (UTC). Every snapshot of a season stays in S3, and ClickHouse resolves them to one row per match.
 
 | Table | ENGINE | PARTITION BY | ORDER BY |
 | :--- | :--- | :--- | :--- |
