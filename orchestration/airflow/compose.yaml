@@ -1,8 +1,7 @@
 ---
 x-airflow-common: &airflow-common
   image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:3.3.2-python3.13}
-  env_file:
-    - ${ENV_FILE_PATH:-../../.env}
+  # No env_file: it would give every service all the keys and passwords of .env.
   environment: &airflow-common-env
     # --- Paths ---
     AIRFLOW_CONFIG: '/opt/airflow/config/airflow.cfg'
@@ -79,7 +78,9 @@ services:
       _AIRFLOW_WWW_USER_CREATE: 'true'
       _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:?set _AIRFLOW_WWW_USER_USERNAME in .env}
       _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:?set _AIRFLOW_WWW_USER_PASSWORD in .env}
-      # Sources of the connections. Listed here, as env_file ignores shell variables.
+      # Checked by the setup script under its name in .env.
+      FERNET_KEY: ${FERNET_KEY:?set FERNET_KEY in .env}
+      # Sources of the connections. No other service gets these keys.
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID in .env}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY in .env}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-eu-central-1}
@@ -110,6 +111,10 @@ services:
   airflow-scheduler:
     <<: *airflow-common
     command: scheduler
+    environment:
+      <<: *airflow-common-env
+      # The DAG files check it to turn alerts on.
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
     # The only service that starts containers: with LocalExecutor tasks run here.
     # The Docker socket gives root on the host, so no other service gets it.
     group_add:
@@ -133,6 +138,10 @@ services:
   airflow-dag-processor:
     <<: *airflow-common
     command: dag-processor
+    environment:
+      <<: *airflow-common-env
+      # The DAG files check it to turn alerts on.
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
     healthcheck:
       test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
       interval: 30s
