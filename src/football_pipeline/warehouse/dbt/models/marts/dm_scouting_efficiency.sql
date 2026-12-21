@@ -28,8 +28,17 @@ WITH season_calendar AS
         league_id,
         season,
         toDate32(min(match_at)) AS starts_on,
-        countIf(status IN ('NS', 'TBD', 'PST', '1H', 'HT', '2H', 'ET', 'BT', 'P', 'SUSP', 'INT', 'LIVE')) = 0 AS is_complete
+        countIf(status IN ('NS', 'TBD', 'PST', '1H', 'HT', '2H', 'ET', 'BT', 'P', 'SUSP', 'INT', 'LIVE')) = 0 AS is_complete,
+        toDate(max(ingested_at)) AS updated_on
     FROM {{ ref('stg_fixtures') }} FINAL
+    GROUP BY league_id, season
+),
+
+-- Fixtures can be fresh while the match details are not, so both dates are kept.
+last_matches AS
+(
+    SELECT league_id, season, toDate(max(match_at)) AS last_match_on
+    FROM {{ ref('stg_player_matches') }}
     GROUP BY league_id, season
 ),
 
@@ -71,6 +80,8 @@ metrics AS
         s.current_club_id AS current_club_id,
         s.clubs_count AS clubs_count,
         c.is_complete AS is_season_complete,
+        c.updated_on AS league_updated_on,
+        l.last_match_on AS league_last_match_on,
         s.matches_played AS matches_played,
         s.matches_started AS matches_started,
         s.total_minutes_played AS total_minutes_played,
@@ -113,6 +124,7 @@ metrics AS
         s.points_minutes_sum / nullIf(s.points_minutes, 0) AS team_points_per_match
     FROM {{ ref('int_player_seasons') }} AS s
     INNER JOIN season_calendar AS c ON c.league_id = s.primary_league_id AND c.season = s.season
+    INNER JOIN last_matches AS l ON l.league_id = s.primary_league_id AND l.season = s.season
     INNER JOIN {{ ref('int_recorded_metrics') }} AS r ON r.league_id = s.primary_league_id AND r.season = s.season
     LEFT JOIN {{ ref('stg_players') }} AS p ON p.player_id = s.player_id
     LEFT JOIN {{ ref('int_squad_presence') }} AS q ON q.season = s.season AND q.player_id = s.player_id
@@ -248,6 +260,8 @@ SELECT
     toUInt64(current_club_id) AS current_club_id,
     toUInt8(clubs_count) AS clubs_count,
     toUInt8(is_season_complete) AS is_season_complete,
+    league_updated_on,
+    league_last_match_on,
     toUInt8(index_metrics_complete) AS index_metrics_complete,
     toUInt16(matches_played) AS matches_played,
     toUInt16(matches_started) AS matches_started,

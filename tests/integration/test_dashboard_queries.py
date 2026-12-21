@@ -65,4 +65,6 @@ def test_young_prospects_are_the_cheap_top_fifth(database):
 def test_coverage_counts_players_and_values(database):
     scouting_data()
 
-    assert run("coverage") == [["2023", "Eredivisie", "2", "2"]]
+    assert run("coverage") == [
+        ["2023", "Eredivisie", "2", "2", "2026-11-01", "2023-09-01"]
+    ]

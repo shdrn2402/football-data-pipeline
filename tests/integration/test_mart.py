@@ -280,3 +280,17 @@ def test_a_player_without_a_match_has_no_values(database):
     build()
 
     assert mart("isNull(market_value_eur), isNull(price_growth_pct)") == ["1\t1"]
+
+
+def test_the_mart_shows_how_fresh_the_primary_league_is(database):
+    insert_match(1, [player(1, minutes=450)])
+    insert_match(2, [player(1, minutes=90)], day=8)
+    # In the fixtures list only: the details of the latest match are missing.
+    insert_match(3, [player(1)], day=15)
+    clickhouse.execute("DELETE FROM raw_match_details WHERE fixture_id = 3")
+
+    build()
+
+    assert mart("league_updated_on, league_last_match_on") == [
+        f"{SNAPSHOT}\t2023-09-08"
+    ]
