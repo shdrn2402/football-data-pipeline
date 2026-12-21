@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Python 3.13, managed with `uv`. CI (`.github/workflows/ci.yaml`, runs on PRs to `main` that change more than `*.md` and `docs/`) runs exactly these:
+Python 3.13, managed with `uv`. CI (`.github/workflows/ci.yaml`) runs exactly these on PRs to `main`, each job only for the paths it depends on: `lint-and-unit` for anything but `*.md` and `docs/`, `integration` and `dag-parse` for the paths listed in the job `changes`. When a test starts to read a new path, add it there. `ci-ok` sums up the results and is the only job to make a required check:
 
 ```bash
 uv sync --frozen --dev

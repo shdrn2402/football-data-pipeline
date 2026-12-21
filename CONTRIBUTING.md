@@ -14,7 +14,7 @@ Environment variables, infrastructure and the Airflow stack are described in the
 
 ## Checks Before a Pull Request
 
-CI runs these checks on every pull request to `main`, except one that changes only Markdown files or `docs/`. Run them locally first:
+CI runs these checks on every pull request to `main`, except one that changes only Markdown files or `docs/`. The integration tests and the Airflow checks below run only if files they depend on changed (job `changes` in `.github/workflows/ci.yaml`); the job `ci-ok` fails if any job failed or was cancelled. Run the checks locally first:
 
 ```bash
 uv run ruff check src/ tests/ orchestration/
@@ -66,7 +66,7 @@ The description:
 * starts with a lowercase letter;
 * has no period at the end.
 
-Do not add `[skip ci]`: CI skips documentation-only pull requests by itself (`paths-ignore` in `.github/workflows/ci.yaml`), while the tag in the last commit would also skip the checks of the code changed in the same pull request.
+Do not add `[skip ci]`: CI runs no tests for documentation-only pull requests by itself, while the tag in the last commit would also skip the checks of the code changed in the same pull request.
 
 ## Issues
 

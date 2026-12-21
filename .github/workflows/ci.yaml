@@ -4,14 +4,88 @@ on:
   pull_request:
     branches:
       - main
-    # Skipped only if every file of the pull request matches. A skipped workflow
-    # reports no status, so do not make its jobs required checks as they are.
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
+
+# The jobs run only for the paths they depend on (job "changes"). Require only
+# "ci-ok" in branch protection: it always reports a status. For the same reason
+# do not add "paths" or "paths-ignore" to the trigger: a skipped workflow reports
+# none.
+permissions:
+  contents: read
 
 jobs:
-  lint-and-test:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      integration: ${{ steps.filter.outputs.integration }}
+      airflow: ${{ steps.filter.outputs.airflow }}
+    steps:
+      # Lists the files of the pull request through the API, so no checkout.
+      # When a test starts to read a new path, add it to the filter of its job.
+      - name: Detect changed paths
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            code:
+              - "**"
+              - "!**/*.md"
+              - "!docs/**"
+            integration:
+              - "src/**"
+              - "configs/**"
+              - "dashboards/**"
+              - "tests/integration/**"
+              - "tests/conftest.py"
+              - "pyproject.toml"
+              - "uv.lock"
+              - ".python-version"
+              - ".github/workflows/ci.yaml"
+              - "!**/*.md"
+            airflow:
+              - "orchestration/**"
+              - "configs/**"
+              - "tests/airflow/**"
+              - ".github/workflows/ci.yaml"
+              - "!**/*.md"
+
+  lint-and-unit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: uv sync --frozen --dev
+
+      - name: Run linter
+        run: uv run ruff check src/ tests/ orchestration/
+
+      - name: Run code formatting check
+        run: uv run ruff format --check src/ tests/ orchestration/
+
+      - name: Run unit tests
+        run: uv run pytest tests/
+
+  integration:
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
     runs-on: ubuntu-latest
     services:
       clickhouse:
@@ -54,15 +128,6 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --dev
 
-      - name: Run linter
-        run: uv run ruff check src/ tests/ orchestration/
-
-      - name: Run code formatting check
-        run: uv run ruff format --check src/ tests/ orchestration/
-
-      - name: Run unit tests
-        run: uv run pytest tests/
-
       - name: Run integration tests against ClickHouse and S3
         run: uv run pytest tests/integration
         env:
@@ -74,6 +139,8 @@ jobs:
   # Loads the DAGs in the Airflow image of the compose file, so an import error
   # fails CI instead of silently removing a DAG from Airflow.
   dag-parse:
+    needs: changes
+    if: needs.changes.outputs.airflow == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -121,3 +188,17 @@ jobs:
               export AIRFLOW__CORE__FERNET_KEY=$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
               airflow db migrate
               python tests/airflow/check_connections.py'
+
+  # The only job to require in branch protection. Skipped jobs are fine.
+  ci-ok:
+    needs: [changes, lint-and-unit, integration, dag-parse]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the results of all jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "$RESULTS"
+          [ "$FAILED" = "false" ]
