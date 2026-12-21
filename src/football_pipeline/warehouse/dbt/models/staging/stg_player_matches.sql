@@ -1,13 +1,15 @@
 -- One row per player and match, with the club and league of that match.
 -- A reloaded match replaces all of its rows, so a player removed by a correction
--- does not stay behind. full_refresh is safe here: raw holds every loaded match.
+-- does not stay behind; the post-hook removes a match that lost all of them.
+-- full_refresh is safe here: raw holds every loaded match.
 {{
     config(
         incremental_strategy='delete_insert',
         unique_key='fixture_id',
         engine='MergeTree',
         order_by='(league_id, season, fixture_id, player_id)',
-        partition_by='(league_id, season)'
+        partition_by='(league_id, season)',
+        post_hook='{{ delete_superseded_matches() }}'
     )
 }}
 
@@ -15,8 +17,9 @@ WITH matches AS
 (
     SELECT league_id, season, fixture_id, ingested_at, payload
     FROM {{ source('raw', 'raw_match_details') }} FINAL
+    WHERE {{ is_latest_match_version() }}
     {% if is_incremental() %}
-    WHERE (fixture_id, ingested_at) NOT IN (SELECT fixture_id, ingested_at FROM {{ this }})
+      AND (fixture_id, ingested_at) NOT IN (SELECT fixture_id, ingested_at FROM {{ this }})
     {% endif %}
 ),
 

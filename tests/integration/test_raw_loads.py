@@ -24,6 +24,7 @@ from football_pipeline.services import (
     transfermarkt,
 )
 from football_pipeline.warehouse import clickhouse
+from football_pipeline.warehouse.transform import build_player_staging
 
 SNAPSHOT = "2026-11-01"
 LEAGUE, SEASON = 88, 2023
@@ -176,6 +177,65 @@ def test_match_details_are_loaded_once_until_they_change(config, monkeypatch):
     clickhouse.load_match_details()
 
     assert [row[3] for row in match_rows()] == details
+
+
+def test_a_match_without_a_league_never_blocks_its_corrected_version(
+    config, monkeypatch
+):
+    def download(league):
+        details = {**fixture(1), "league": league, "players": []}
+        sections = {"events": [], "lineups": [], "statistics": []}
+        answer(monkeypatch, match_details, [{**details, **sections}])
+        match_details.run_match_details_pipeline(config, SNAPSHOT, fixture_id=1)
+
+    def keys():
+        return rows("league_id, season, toUInt32(fixture_id)", "raw_match_details")
+
+    # An object written before the ingestion step rejected such a match.
+    with monkeypatch.context() as patch:
+        patch.setattr(match_details, "find_missing_ids", lambda item: [])
+        download({"id": None, "season": SEASON})
+    clickhouse.load_match_details()
+    assert keys() == [[0, SEASON, 1]]
+    # Still broken: loaded again, so the dbt test keeps reporting it.
+    clickhouse.load_match_details()
+    assert keys() == [[0, SEASON, 1]]
+
+    download({"id": LEAGUE, "season": SEASON})
+    clickhouse.load_match_details()
+    assert keys() == [[LEAGUE, SEASON, 1]]
+
+    # A broken answer leaves the good object and its row as they are.
+    before = stored(config, "match_details")[0].get()["Body"].read()
+    with pytest.raises(ValueError, match="league id"):
+        download({"id": 0, "season": SEASON})
+    assert stored(config, "match_details")[0].get()["Body"].read() == before
+    clickhouse.load_match_details()
+    assert keys() == [[LEAGUE, SEASON, 1]]
+
+
+def test_a_correction_that_empties_a_match_reaches_staging(config, monkeypatch):
+    entry = {"player": {"id": 7}, "statistics": [{"games": {"minutes": 90}}]}
+    full = {
+        **fixture(1),
+        "events": [],
+        "lineups": [{"team": {"id": 33}, "startXI": [{"player": {"id": 7}}]}],
+        "statistics": [{"team": {"id": 33}, "statistics": []}],
+        "players": [{"team": {"id": 33}, "players": [entry]}],
+    }
+    tables = ("stg_player_matches", "stg_match_listings", "stg_team_matches")
+
+    def refresh(item):
+        answer(monkeypatch, match_details, [item])
+        match_details.run_match_details_pipeline(config, SNAPSHOT, fixture_id=1)
+        clickhouse.load_match_details()
+        build_player_staging()
+        counts = [clickhouse.execute(f"SELECT count() FROM {name}") for name in tables]
+        return [int(count) for count in counts]
+
+    assert refresh(full) == [1, 2, 1]
+    wait_for_the_next_second()
+    assert refresh({**full, "lineups": [], "statistics": [], "players": []}) == [0] * 3
 
 
 def test_players_are_loaded_with_their_ids(config, monkeypatch):

@@ -32,6 +32,10 @@ vars:
   # A finished match without details is a warning until this many days, then an
   # error.
   quarantine_days: 3
+  # A finished match without player statistics is a warning for this many days after
+  # it was played. Longer than refresh_days in configs/config.yaml, the days in which
+  # it is downloaded again on its own.
+  recent_match_days: 7
   # Records without an ID are a warning up to this percentage of a league snapshot,
   # then an error.
   max_missing_id_percent: 5

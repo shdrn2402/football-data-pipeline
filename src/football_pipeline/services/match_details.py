@@ -20,7 +20,7 @@ DETAIL_SECTIONS = ("events", "lineups", "statistics", "players")
 
 
 class IncompleteMatchError(ValueError):
-    """A match came without a detail section, so the response format is off."""
+    """A match came without a detail section or an ID, so the response format is off."""
 
 
 def select_finished_fixtures(
@@ -90,13 +90,36 @@ def find_fixtures_to_download(
     return new + recent
 
 
+def has_number(record: dict | None, name: str) -> bool:
+    """Tells whether a record holds a positive number, as every ID and season is."""
+    value = (record or {}).get(name)
+    return isinstance(value, int) and value > 0
+
+
+def find_missing_ids(item: dict) -> list[str]:
+    """Returns the IDs of a match that are missing or 0, which the warehouse needs.
+
+    An empty players section names no team, so it lacks none.
+    """
+    league = item.get("league")
+    missing = [
+        f"league {name}" for name in ("id", "season") if not has_number(league, name)
+    ]
+    teams = [(side or {}).get("team") for side in item["players"] or []]
+    if not all(has_number(team, "id") for team in teams):
+        missing.append("team id in players")
+    return missing
+
+
 def store_match(
     config: dict, item: dict, response: dict, params: dict, snapshot_date: str
 ) -> None:
     """Writes the details of one match as its own object, replacing any older one.
 
     Raises:
-        IncompleteMatchError: If the response lacks a detail section altogether.
+        IncompleteMatchError: If the response lacks a detail section altogether, or
+            the ID of the league, the season or a team. Nothing is written then, so
+            a good object stored before stays.
     """
     fixture_id = item["fixture"]["id"]
     absent = [section for section in DETAIL_SECTIONS if section not in item]
@@ -104,6 +127,8 @@ def store_match(
         raise IncompleteMatchError(
             f"Fixture {fixture_id} came without sections: {absent}."
         )
+    if missing := find_missing_ids(item):
+        raise IncompleteMatchError(f"Fixture {fixture_id} came without: {missing}.")
     # Coverage differs between leagues, so an empty section is not an error.
     empty = [section for section in DETAIL_SECTIONS if not item[section]]
     if empty:
@@ -144,7 +169,8 @@ def run_match_details_pipeline(
     One bad match does not stop the others. A match the API omits is logged and
     requested again by the next run, as it is still not stored; the warehouse
     quarantines it and raises the alarm if it stays missing. A match without a
-    detail section fails the run, but only after every batch is processed.
+    detail section, a league, a season or a team ID fails the run, but only after
+    every batch is processed.
 
     Args:
         config (dict): Application configuration with secrets.
@@ -159,7 +185,7 @@ def run_match_details_pipeline(
 
     Raises:
         ValueError: If filters or settings are invalid, a match came without a
-            detail section, or the API omits the match named by fixture_id.
+            detail section or an ID, or the API omits the match named by fixture_id.
     """
     endpoint_config = config["api"]["endpoints"][ENDPOINT]
     limits = config["api"]["limits"]

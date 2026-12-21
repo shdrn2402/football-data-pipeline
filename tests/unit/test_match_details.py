@@ -23,7 +23,13 @@ def key_of(fixture_id):
 
 def details(fixture_id, **sections):
     item = {name: [{}] for name in match_details.DETAIL_SECTIONS}
-    return {**item, "fixture": {"id": fixture_id}, **sections}
+    return {
+        **item,
+        "fixture": {"id": fixture_id},
+        "league": {"id": 88, "season": 2023},
+        "players": [{"team": {"id": 33}, "players": []}],
+        **sections,
+    }
 
 
 def fake_services(monkeypatch, fixtures=(), stored=(), respond=None):
@@ -194,9 +200,52 @@ def test_a_response_without_a_detail_section_is_not_stored(monkeypatch):
     assert log["uploads"] == {}
 
 
-def test_an_empty_detail_section_is_stored(monkeypatch):
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    [
+        ({"league": {"id": 0, "season": 2023}}, "league id"),
+        ({"league": {"id": None, "season": 2023}}, "league id"),
+        ({"league": {"id": 88}}, "league season"),
+        ({"league": {"id": 88, "season": 0}}, "league season"),
+        ({"league": None}, "league id', 'league season"),
+        ({"players": [{"team": {"id": 33}}, {"team": {"id": 0}}]}, "team id"),
+        ({"players": [{"team": {"id": 33}}, {"team": None}]}, "team id"),
+        ({"players": [{"team": {"id": 33}}, {}]}, "team id"),
+        ({"players": [None]}, "team id"),
+        ({"league": {"id": "0", "season": 2023}}, "league id"),
+    ],
+)
+def test_a_match_without_an_id_is_rejected_and_the_others_are_stored(
+    monkeypatch, broken, message
+):
+    def respond(ids):
+        return [details(i, **(broken if i == 1 else {})) for i in ids]
+
+    log = fake_services(monkeypatch, fixtures=SEASON, respond=respond)
+
+    with pytest.raises(ValueError, match=rf"Fixture 1 .*{message}"):
+        run(make_config(batch_size=2))
+
+    assert log["requests"] == [{"ids": "1-2"}, {"ids": "3-6"}]
+    # Nothing is written for the broken match, so an object stored before stays.
+    assert list(log["uploads"]) == [key_of(i) for i in (2, 3, 6)]
+
+
+def test_a_match_without_league_data_is_rejected(monkeypatch):
+    item = details(2)
+    del item["league"]
+    log = fake_services(monkeypatch, respond=lambda ids: [item])
+
+    with pytest.raises(ValueError, match="Fixture 2 .*league id"):
+        run(make_config(), fixture_id=2)
+
+    assert log["uploads"] == {}
+
+
+@pytest.mark.parametrize("section", ["statistics", "players"])
+def test_an_empty_detail_section_is_stored(monkeypatch, section):
     log = fake_services(
-        monkeypatch, respond=lambda ids: [details(ids[0], statistics=[])]
+        monkeypatch, respond=lambda ids: [details(ids[0], **{section: []})]
     )
 
     run(make_config(), fixture_id=2)

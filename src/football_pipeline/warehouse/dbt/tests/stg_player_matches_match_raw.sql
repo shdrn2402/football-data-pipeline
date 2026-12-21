@@ -1,5 +1,5 @@
 -- Staging must hold exactly the player IDs of the latest details of every match.
--- A match whose latest details came without players is reported too.
+-- Rows left from an older version of a match that lost its players are reported too.
 SELECT fixture_id
 FROM
 (
@@ -17,6 +17,7 @@ FROM
             ))
         ))) AS expected
     FROM {{ source('raw', 'raw_match_details') }} FINAL
+    WHERE {{ is_latest_match_version() }}
 ) AS raw
 FULL OUTER JOIN
 (

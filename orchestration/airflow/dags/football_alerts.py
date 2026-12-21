@@ -32,6 +32,7 @@ REPORTED_WARNINGS = {
     "player_id_pins_agree_with_the_rules": "player ID pairs whose rules now choose another ID than the pinned one",
     "quarantined_matches_are_reported": "finished matches without details in quarantine",
     "quarantined_records_are_reported": "records without an ID in quarantine",
+    "recent_matches_have_player_statistics": "recently finished matches without player statistics",
 }
 WARNING_MESSAGE = """\
 :warning: Data warnings, the task succeeded
