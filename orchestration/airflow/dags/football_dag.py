@@ -14,7 +14,7 @@ from airflow.providers.slack.notifications.slack_webhook import SlackWebhookNoti
 from airflow.sdk import Param, TaskGroup, get_current_context, task
 from airflow.sdk.exceptions import AirflowException
 from docker.types import Mount
-from football_alerts import CONNECTION_ID, MESSAGE, alerts_enabled
+from football_alerts import CONNECTION_ID, MESSAGE, alerts_enabled, warning_message
 
 CONFIG_PATH = os.environ.get(
     "FOOTBALL_CONFIG_PATH", "/opt/football/configs/config.yaml"
@@ -61,6 +61,14 @@ DEFAULT_ARGS = {
     if alerts_enabled(os.environ)
     else [],
 }
+
+
+def send_warnings(context: dict) -> None:
+    """Sends the data warnings of a container task that succeeded, if it has any."""
+    ti = context["ti"]
+    output = ti.xcom_pull(task_ids=ti.task_id, map_indexes=ti.map_index)
+    if text := warning_message(output):
+        SlackWebhookNotifier(slack_webhook_conn_id=CONNECTION_ID, text=text)(context)
 
 
 def common_params() -> dict:
@@ -133,6 +141,9 @@ def chain_stages(
                 network_mode=network,
                 environment=environment,
                 mounts=[CONFIG_MOUNT],
+                on_success_callback=[send_warnings]
+                if alerts_enabled(os.environ)
+                else [],
             ).expand(
                 # A skipped stage never blocks the next one, whatever the rule.
                 command=plan.override(

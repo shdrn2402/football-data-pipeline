@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 DBT_DIR = Path(__file__).parent / "dbt"
 # dbt writes its artifacts here, not into the source tree.
 WORK_DIR = Path(tempfile.gettempdir()) / "dbt"
+# Starts the list of warnings in the log line that the DAGs read.
+WARNINGS_MARKER = "dbt tests warned:"
 # "+" adds the sources of a model, so their tests run first.
 PLAYER_MODELS = (
     "+stg_player_matches_resolved",
@@ -46,12 +48,32 @@ def run_dbt(arguments: list[str]) -> bool:
     return subprocess.run(command, cwd=WORK_DIR, check=False).returncode == 0
 
 
+def read_warnings() -> dict[str, int]:
+    """Returns the data tests that warned in the last dbt run, with their row counts.
+
+    An unreadable file gives no warnings, as the build itself has succeeded.
+    """
+    path = Path(os.environ["DBT_TARGET_PATH"]) / "run_results.json"
+    try:
+        return {
+            result["unique_id"].split(".")[2]: result["failures"]
+            for result in json.loads(path.read_text())["results"]
+            if result["status"] == "warn"
+        }
+    except (OSError, ValueError, LookupError, TypeError):
+        logger.exception("Cannot read the warnings of dbt from %s.", path)
+        return {}
+
+
 def build_models(
     selection: tuple[str, ...],
     variables: dict | None = None,
     indirect_selection: str | None = None,
 ) -> None:
     """Builds the selected dbt models and runs their tests.
+
+    Tests that only warn are logged last: the DAGs read them from the last line of
+    a container, see football_alerts.py.
 
     Raises:
         RuntimeError: If a model or a data test fails.
@@ -76,6 +98,9 @@ def build_models(
     if not run_dbt(arguments):
         raise RuntimeError("dbt build failed. See the failed model or test above.")
     logger.info("Staging is built and its tests passed.")
+    if warnings := read_warnings():
+        counts = ", ".join(f"{name}={rows}" for name, rows in warnings.items())
+        logger.warning("%s %s", WARNINGS_MARKER, counts)
 
 
 def build_staging(league_id: int, season: int, snapshot_date: str) -> None:

@@ -343,3 +343,112 @@ def test_a_reviewed_pair_overrides_the_birth_dates(database):
     build_player_staging()
 
     assert resolved() == ["82015\t18737\t1\tmanual"]
+
+
+def pins():
+    return query("SELECT low_id, high_id, player_id, rule FROM player_id_pins")
+
+
+def pin_warnings(output):
+    return [
+        line
+        for line in output.splitlines()
+        if "WARN" in line and "player_id_pins_agree_with_the_rules" in line
+    ]
+
+
+def test_new_matches_do_not_change_a_chosen_id(database, capfd):
+    insert_profile(10)
+    insert_profile(20)
+    insert_split_match()
+    build_player_staging()
+    assert not pin_warnings(capfd.readouterr().out)
+    # Now 10 has more matches than 20.
+    for fixture_id in (2, 3):
+        insert_match(1, [player(10, number=1)], fixture_id=fixture_id)
+
+    build_player_staging()
+
+    assert query("SELECT DISTINCT rule_player_id FROM stg_player_id_candidates") == [
+        "10"
+    ]
+    assert resolved()[0] == "20\t20\t1\tsame birth date"
+    assert pins() == ["10\t20\t20\tsame birth date"]
+    assert pin_warnings(capfd.readouterr().out)
+
+
+def test_a_second_profile_does_not_change_a_chosen_id(database):
+    insert_profile(10)
+    insert_split_match()
+    build_player_staging()
+    insert_profile(20)
+
+    build_player_staging()
+
+    assert resolved() == ["20\t10\t1\tsame birth date"]
+
+
+def test_a_pin_does_not_link_two_different_people(database):
+    insert_profile(10, "1986-10-24")
+    insert_split_match()
+    build_player_staging()
+    insert_profile(20, "1997-12-27")
+
+    build_player_staging()
+
+    assert resolved() == UNCHANGED
+
+
+def test_a_pin_covers_both_directions_of_a_pair(database):
+    insert_profile(10)
+    insert_split_match()
+    build_player_staging()
+    insert_profile(20)
+    insert_match(
+        1,
+        [player(10, number=1, name="Danny Ward")],
+        fixture_id=2,
+        lineup=[listed(20, 1, "D. Ward")],
+    )
+
+    build_player_staging()
+
+    assert resolved() == [
+        "20\t10\t1\tsame birth date",
+        "10\t10\t1\tsame birth date",
+    ]
+    assert len(pins()) == 1
+
+
+def test_a_reviewed_pair_goes_before_its_pin(database, capfd):
+    insert_profile(82015)
+    insert_match(
+        1,
+        [player(82015, number=1, name="John Ruddy")],
+        lineup=[listed(18737, 1, "J. Ruddy")],
+    )
+    build_player_staging()
+    assert pins() == []
+    clickhouse.execute(
+        "INSERT INTO player_id_pins VALUES (18737, 82015, 82015, 'one profile', now())"
+    )
+    capfd.readouterr()
+
+    build_player_staging()
+
+    assert resolved() == ["82015\t18737\t1\tmanual"]
+    assert not pin_warnings(capfd.readouterr().out)
+
+
+def test_a_reviewed_pair_covers_both_directions(database):
+    insert_profile(18737, "1986-10-24")
+    insert_profile(82015, "1997-12-27")
+    insert_match(
+        1,
+        [player(18737, number=1, name="John Ruddy")],
+        lineup=[listed(82015, 1, "J. Ruddy")],
+    )
+
+    build_player_staging()
+
+    assert resolved() == ["18737\t18737\t1\tmanual"]
