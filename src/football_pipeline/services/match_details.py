@@ -19,6 +19,10 @@ MAX_BATCH_SIZE = 20
 DETAIL_SECTIONS = ("events", "lineups", "statistics", "players")
 
 
+class IncompleteMatchError(ValueError):
+    """A match came without a detail section, so the response format is off."""
+
+
 def select_finished_fixtures(
     snapshot: dict, finished_statuses: list[str], as_of_date: str | None = None
 ) -> list[dict]:
@@ -92,12 +96,14 @@ def store_match(
     """Writes the details of one match as its own object, replacing any older one.
 
     Raises:
-        ValueError: If the response lacks a detail section altogether.
+        IncompleteMatchError: If the response lacks a detail section altogether.
     """
     fixture_id = item["fixture"]["id"]
     absent = [section for section in DETAIL_SECTIONS if section not in item]
     if absent:
-        raise ValueError(f"Fixture {fixture_id} came without sections: {absent}.")
+        raise IncompleteMatchError(
+            f"Fixture {fixture_id} came without sections: {absent}."
+        )
     # Coverage differs between leagues, so an empty section is not an error.
     empty = [section for section in DETAIL_SECTIONS if not item[section]]
     if empty:
@@ -135,6 +141,11 @@ def run_match_details_pipeline(
     snapshot_date. Stored matches are skipped, so an interrupted or limited run
     continues where it stopped; only recently played ones are downloaded again.
 
+    One bad match does not stop the others. A match the API omits is logged and
+    requested again by the next run, as it is still not stored; the warehouse
+    quarantines it and raises the alarm if it stays missing. A match without a
+    detail section fails the run, but only after every batch is processed.
+
     Args:
         config (dict): Application configuration with secrets.
         snapshot_date (str): Date of the fixtures snapshot to read.
@@ -147,8 +158,8 @@ def run_match_details_pipeline(
             an as-of date, so such runs download only new matches.
 
     Raises:
-        ValueError: If filters or settings are invalid, or the API omits a
-            requested match or a detail section.
+        ValueError: If filters or settings are invalid, a match came without a
+            detail section, or the API omits the match named by fixture_id.
     """
     endpoint_config = config["api"]["endpoints"][ENDPOINT]
     limits = config["api"]["limits"]
@@ -176,6 +187,8 @@ def run_match_details_pipeline(
         if left := len(wanted) - len(selected):
             logger.warning(f"{left} matches are left for the next run.")
 
+    omitted: list[int] = []
+    rejected: list[str] = []
     for start in range(0, len(selected), batch_size):
         if start:
             time.sleep(limits["delay_seconds"])
@@ -197,11 +210,24 @@ def run_match_details_pipeline(
 
         returned = {item["fixture"]["id"]: item for item in response["response"]}
         for requested in batch:
-            if requested in returned:
+            if requested not in returned:
+                omitted.append(requested)
+                continue
+            try:
                 store_match(
                     config, returned[requested], response, params, snapshot_date
                 )
-        if missing := [item for item in batch if item not in returned]:
-            raise ValueError(f"The API returned no data for fixtures: {missing}.")
+            except IncompleteMatchError as error:
+                logger.error(str(error))
+                rejected.append(str(error))
 
-    logger.info(f"Stored details of {len(selected)} matches.")
+    stored = len(selected) - len(omitted) - len(rejected)
+    logger.info(f"Stored details of {stored} of {len(selected)} matches.")
+    if omitted:
+        message = f"The API returned no data for fixtures: {omitted}."
+        # A match asked for by name has no later run to pick it up.
+        if fixture_id is not None:
+            raise ValueError(message)
+        logger.warning(message)
+    if rejected:
+        raise ValueError(" ".join(rejected))

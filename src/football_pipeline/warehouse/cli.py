@@ -17,6 +17,7 @@ from football_pipeline.warehouse.transform import (
     build_player_staging,
     build_staging,
     build_transfermarkt_staging,
+    check_quarantine,
 )
 
 
@@ -88,6 +89,12 @@ def build_transfermarkt_staging_command() -> None:
 def build_mart_command() -> None:
     """Rebuilds the scouting mart and tests it."""
     build_mart()
+
+
+@cli.command("check-quarantine")
+def check_quarantine_command() -> None:
+    """Lists finished matches without details, fails if one is missing too long."""
+    check_quarantine()
 
 
 @cli.command("create-dashboard-user")

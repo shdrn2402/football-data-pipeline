@@ -105,6 +105,16 @@ def build_transfermarkt_staging() -> None:
     build_models(TRANSFERMARKT_MODELS, indirect_selection="cautious")
 
 
+def check_quarantine() -> None:
+    """Rebuilds the list of finished matches without details and tests their age.
+
+    Raises:
+        RuntimeError: If a match has been missing for too long.
+    """
+    run_sql_file("create_tables.sql")
+    build_models(("quarantine_acknowledged", "quarantined_matches"))
+
+
 def build_mart() -> None:
     """Rebuilds the scouting mart from staging, which must be built already.
 
