@@ -19,8 +19,9 @@ def run_ingestion_pipeline(
     """
     Executes the end-to-end data ingestion process for a specific API endpoint.
 
-    Coordinates data extraction from the external API, validates the payload
-    against Pydantic schemas, and loads the validated data into AWS S3.
+    Coordinates data extraction from the external API, wraps the response in a
+    validated envelope, and loads it into AWS S3. Only the envelope is validated,
+    not the fields of the response.
 
     Args:
         endpoint (str): The target API endpoint name (e.g., "leagues", "fixtures").
@@ -39,7 +40,8 @@ def run_ingestion_pipeline(
         KeyError: If a value required by the S3 key template is missing.
         ValueError: If a required filter is missing, or the API response is empty
             and the endpoint does not allow it.
-        ValidationError: If the API response fails Pydantic schema validation.
+        ValidationError: If the envelope (metadata and a JSON object as payload)
+            is invalid.
         Exception: Propagates network errors from fetch_data or Boto3 S3 upload errors.
     """
     endpoint_config = config["api"]["endpoints"][endpoint]
@@ -116,7 +118,7 @@ def run_ingestion_pipeline(
         )
         validated_dict = envelope.model_dump(by_alias=True, mode="json")
     except ValidationError as e:
-        logger.error(f"Payload validation failed: {e}")
+        logger.error(f"Envelope validation failed: {e}")
         raise
 
     bucket_name = config["aws_s3_landing_bucket"]

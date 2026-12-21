@@ -70,7 +70,7 @@ flowchart TD
 
 ```text
 football-data-pipeline/
-├── .github/workflows/        # CI: lint, format, unit and integration tests
+├── .github/workflows/        # CI: lint, format, unit and integration tests, DAG checks
 ├── configs/                  # Tracked leagues and API endpoint definitions
 ├── dashboards/scouting/      # Metabase questions as SQL files
 ├── docs/                     # Mart specification, assessment, reports, screenshots
@@ -83,15 +83,16 @@ football-data-pipeline/
 │       ├── analysis/         # Backtest and market value model
 │       ├── core/             # Configuration and logging
 │       ├── domain/           # Domain schemas
-│       ├── extractors/       # API-Football client
+│       ├── extractors/       # API-Football client, file downloads
 │       ├── services/         # Ingestion services
 │       ├── storage/          # S3 uploads
 │       └── warehouse/        # ClickHouse loading CLI, SQL and the dbt project
 ├── terraform/                # IaC definitions (S3, IAM)
 ├── terraform-backend/        # IaC state bucket definition
 ├── tests/
-│   ├── unit/                 # No external services
-│   └── integration/          # dbt models and dashboard queries on a real ClickHouse
+│   ├── airflow/              # Failure isolation of the facts DAG, run in the Airflow image
+│   ├── integration/          # S3 loads, dbt models and dashboard queries on a real ClickHouse
+│   └── unit/                 # No external services
 ├── AGENTS.md                 # Rules shared by all AI agents
 ├── CLAUDE.md                 # Project guide for Claude Code
 ├── CONTRIBUTING.md           # Workflow and conventions

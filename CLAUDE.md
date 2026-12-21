@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Python 3.13, managed with `uv`. CI (`.github/workflows/ci.yaml`, runs on PRs to `main`) runs exactly these:
+Python 3.13, managed with `uv`. CI (`.github/workflows/ci.yaml`, runs on PRs to `main` that change more than `*.md` and `docs/`) runs exactly these:
 
 ```bash
 uv sync --frozen --dev
