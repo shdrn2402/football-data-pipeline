@@ -285,13 +285,13 @@ Each stage is a task group mapped over the leagues. API stages share a one-slot 
 
 **Failures.** A stage runs even if the one before it failed, so one league cannot stop the others: they are loaded and the mart is rebuilt. The failed league keeps what did load, so its fixtures can be newer than its statistics. Only `build_mart` needs its predecessor, as the data tests of the staging guard it; those tests cover all leagues together, so bad data of one league still stops the mart. The run still ends as failed: the last task, `watcher`, fails if any other did. A failed download makes the later stages of the same league fail too, so expect several alerts for one cause. The mart shows which league lags behind (`league_updated_on`, `league_last_match_on`).
 
-**Quarantine.** The API sometimes omits a finished match. The download logs it and goes on, and the next run asks for it again. `check_quarantine` lists every finished match without details in `quarantined_matches`: a new one is a warning in the task log, one missing for 3 days (`quarantine_days` in `dbt_project.yml`) fails the task and sends the alert. If the source confirms it has no details, add the match to the seed `quarantine_acknowledged` with the reason. The days count from the download that first showed the match as finished. A run tests only its own season and leagues, and skips the stage with `as_of_date`, which leaves matches out on purpose.
+**Quarantine.** The API sometimes omits a finished match. The download logs it and goes on, and the next run asks for it again. `check_quarantine` lists every finished match without details in `quarantined_matches`: a new one is a warning in the task log and in Slack, one missing for 3 days (`quarantine_days` in `dbt_project.yml`) fails the task and sends the alert. If the source confirms it has no details, add the match to the seed `quarantine_acknowledged` with the reason. The days count from the download that first showed the match as finished. A run tests only its own season and leagues, and skips the stage with `as_of_date`, which leaves matches out on purpose.
 
-**Records without an ID.** Players and injuries that arrive without an ID cannot be tracked and never reach staging. Up to 5% of a league snapshot (`max_missing_id_percent` in `dbt_project.yml`) they are a warning in the task log and are listed with their JSON in `quarantined_records`, which covers the latest snapshot of each league season. Above that the response format has probably changed: the staging build fails, the mart keeps the previous data and the alert is sent. A single record never fails the build, as in a small snapshot it alone would exceed any percentage.
+**Records without an ID.** Players and injuries that arrive without an ID cannot be tracked and never reach staging. Up to 5% of a league snapshot (`max_missing_id_percent` in `dbt_project.yml`) they are a warning in the task log and in Slack and are listed with their JSON in `quarantined_records`, which covers the latest snapshot of each league season. Above that the response format has probably changed: the staging build fails, the mart keeps the previous data and the alert is sent. A single record never fails the build, as in a small snapshot it alone would exceed any percentage.
 
 **Replay.** Fixture lists, players and injuries are stored per snapshot date, so the changes of a season can be replayed from S3 without calling the API: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
 
-**Alerts.** A task that fails after its retries sends a message to Slack with the DAG, the task, the run time, the command and a link to the log; retries and successful runs send nothing. It is optional:
+**Alerts.** A task that fails after its retries sends a message to Slack with the DAG, the task, the run time, the command and a link to the log; retries send nothing. A build that succeeds with a data warning sends one too, for the quarantine, for records without an ID and for player IDs whose rules disagree with the pinned one; it repeats with every run until the cause is gone. Other warnings of the data tests stay in the log. It is optional:
 
 1. Create a Slack app at <https://api.slack.com/apps>, activate **Incoming Webhooks** and add a webhook for a channel.
 2. Put its address in `.env` as `SLACK_WEBHOOK_URL`. It lets anyone write to the channel, so never commit it.
@@ -395,7 +395,9 @@ Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for
 | :--- | :--- | :--- |
 | `stg_player_matches` | player and match, under the ID of the statistics | changed matches only, each replaced as a whole (`delete_insert`) |
 | `stg_match_listings` | player listed in the lineups or the statistics of a match | changed matches only (`delete_insert`) |
-| `stg_player_id_corrections` | match where one footballer has two IDs | fully |
+| `stg_player_id_candidates` | match where one footballer has two IDs, with the ID today's data suggests | fully |
+| `player_id_pins` | pair of IDs, with the ID chosen first | never: new pairs are added |
+| `stg_player_id_corrections` | match where one footballer has two IDs, with the ID that is kept | fully |
 | `stg_player_matches_resolved` | player and match, split IDs resolved | view |
 | `stg_team_matches` | team and match: team statistics, with expected goals from 2023 | changed matches only (`delete_insert`) |
 | `stg_players` | player (latest profile) | fully |
@@ -403,6 +405,8 @@ Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for
 | `stg_sidelined_periods` | absence period | fully |
 | `stg_injuries` | player and match, latest snapshot of a league season | fully |
 | `quarantined_matches` | finished match without details, with the days it has been missing | fully, by `check-quarantine` |
+
+`player_id_pins` holds decisions, not derived data: without it new matches or profiles could move past seasons to the other ID of a player. Do not drop it, a rebuild would choose again. If the rules would now choose another ID, `player_id_pins_agree_with_the_rules` warns and the pinned one stays; a reviewed row in the seed `player_id_overrides` goes before the pin and ends the warning.
 
 A reloaded match replaces all its rows, because `ReplacingMergeTree` alone would keep a player removed by a correction. The API sends `null` instead of zero for a player who played, so counting statistics become `0` for players with minutes in a match that has statistics, and stay `NULL` otherwise.
 

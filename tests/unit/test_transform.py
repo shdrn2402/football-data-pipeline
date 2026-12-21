@@ -18,6 +18,8 @@ def test_build_staging_passes_the_snapshot_and_fails_with_dbt(monkeypatch, succe
         transform, "run_dbt", lambda arguments: calls.append(arguments) or succeeded
     )
 
+    monkeypatch.setattr(transform, "read_warnings", dict)
+
     if succeeded:
         transform.build_staging(88, 2023, "2026-11-27")
     else:
@@ -31,6 +33,36 @@ def test_build_staging_passes_the_snapshot_and_fails_with_dbt(monkeypatch, succe
         "season": 2023,
         "snapshot_date": "2026-11-27",
     }
+
+
+def test_warnings_are_the_last_line_of_the_log(monkeypatch, tmp_path, caplog):
+    results = [
+        {"unique_id": "model.football.stg_players", "status": "success"},
+        {"unique_id": "test.football.is_unique", "status": "pass", "failures": 0},
+        {"unique_id": "test.football.one_warns", "status": "warn", "failures": 3},
+        {"unique_id": "test.football.two_warns", "status": "warn", "failures": 1},
+    ]
+    (tmp_path / "run_results.json").write_text(json.dumps({"results": results}))
+    monkeypatch.setenv("DBT_TARGET_PATH", str(tmp_path))
+    monkeypatch.setenv("DBT_LOG_PATH", str(tmp_path))
+    monkeypatch.setattr(transform, "run_dbt", lambda arguments: True)
+
+    with caplog.at_level("INFO"):
+        transform.build_models(("stg_players",))
+
+    assert caplog.messages[-1] == "dbt tests warned: one_warns=3, two_warns=1"
+
+
+@pytest.mark.parametrize("content", [None, "not json", "{}"])
+def test_unreadable_results_do_not_fail_a_finished_build(
+    monkeypatch, tmp_path, caplog, content
+):
+    if content is not None:
+        (tmp_path / "run_results.json").write_text(content)
+    monkeypatch.setenv("DBT_TARGET_PATH", str(tmp_path))
+
+    assert transform.read_warnings() == {}
+    assert "Cannot read the warnings" in caplog.text
 
 
 def test_dbt_runs_outside_a_directory_with_an_env_file(monkeypatch, tmp_path):
