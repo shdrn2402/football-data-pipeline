@@ -22,9 +22,10 @@ uv run ruff format --check src/ tests/ orchestration/
 uv run pytest tests/
 ```
 
-The integration tests run the dbt models against a real ClickHouse in a temporary database. They are skipped unless `RUN_INTEGRATION_TESTS=1` is set and need the `CLICKHOUSE_*` variables:
+The integration tests run the dbt models and the S3 loads against a real ClickHouse in a temporary database. They are skipped unless `RUN_INTEGRATION_TESTS=1` is set and need the `CLICKHOUSE_*` variables. A local server ([moto](https://docs.getmoto.org)) stands in for AWS S3; start it in the network of the ClickHouse container, here the one of the Airflow stack:
 
 ```bash
+docker run -d --rm --name football-test-s3 --network football_airflow --network-alias s3 -p 127.0.0.1:5000:5000 motoserver/moto:5.1.22
 RUN_INTEGRATION_TESTS=1 uv run pytest tests/integration
 ```
 

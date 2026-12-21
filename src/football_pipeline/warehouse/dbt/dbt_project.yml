@@ -32,6 +32,9 @@ vars:
   # A finished match without details is a warning until this many days, then an
   # error.
   quarantine_days: 3
+  # Records without an ID are a warning up to this percentage of a league snapshot,
+  # then an error.
+  max_missing_id_percent: 5
 
 seeds:
   football:

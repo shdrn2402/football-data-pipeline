@@ -282,6 +282,8 @@ Each stage is a task group mapped over the leagues. API stages share a one-slot 
 
 **Quarantine.** The API sometimes omits a finished match. The download logs it and goes on, and the next run asks for it again. `check_quarantine` lists every finished match without details in `quarantined_matches`: a new one is a warning in the task log, one missing for 3 days (`quarantine_days` in `dbt_project.yml`) fails the task and sends the alert. If the source confirms it has no details, add the match to the seed `quarantine_acknowledged` with the reason. The days count from the download that first showed the match as finished. A run tests only its own season and leagues, and skips the stage with `as_of_date`, which leaves matches out on purpose.
 
+**Records without an ID.** Players and injuries that arrive without an ID cannot be tracked and never reach staging. Up to 5% of a league snapshot (`max_missing_id_percent` in `dbt_project.yml`) they are a warning in the task log and are listed with their JSON in `quarantined_records`, which covers the latest snapshot of each league season. Above that the response format has probably changed: the staging build fails, the mart keeps the previous data and the alert is sent. A single record never fails the build, as in a small snapshot it alone would exceed any percentage.
+
 **Replay.** Fixture lists, players and injuries are stored per snapshot date, so the changes of a season can be replayed from S3 without calling the API: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
 
 **Alerts.** A task that fails after its retries sends a message to Slack with the DAG, the task, the run time, the command and a link to the log; retries and successful runs send nothing. It is optional:
@@ -369,7 +371,7 @@ After the bulk load and repeated runs, `stg_fixtures` physically held 17,860 row
 
 **Transformations.** `raw_fixtures` is created and loaded by Python. Staging is built and owned by dbt (`src/football_pipeline/warehouse/dbt`): `stg_fixtures` is an incremental model that appends one snapshot per run. It ignores `--full-refresh`, as rebuilding it from one snapshot would drop all other seasons.
 
-**Data quality checks.** The load fails if the snapshot is empty. `dbt build` runs two tests: the first checks the raw snapshot for zero fixture or team IDs (the response format changed) and, on failure, skips the model, so such rows never reach staging; the second checks that every fixture of the snapshot reached staging. CI runs the models and both outcomes against a real ClickHouse.
+**Data quality checks.** The load fails if the snapshot is empty. `dbt build` runs two tests: the first checks the raw snapshot for zero fixture or team IDs (the response format changed) and, on failure, skips the model, so such rows never reach staging; the second checks that every fixture of the snapshot reached staging. CI runs the models and both outcomes against a real ClickHouse. It also runs the ingestion services and every raw load against a local S3 server ([moto](https://docs.getmoto.org)), so a change of the stored format that the load SQL does not follow fails there.
 
 ### Player staging
 

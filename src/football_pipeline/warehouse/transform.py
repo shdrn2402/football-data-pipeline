@@ -20,6 +20,7 @@ PLAYER_MODELS = (
     "+stg_players",
     "+stg_sidelined_periods",
     "+stg_injuries",
+    "quarantined_records",
 )
 
 
@@ -90,11 +91,14 @@ def build_player_staging(profiles_only: bool = False) -> None:
 
     Args:
         profiles_only (bool): Builds just the player profiles, without the tests
-            that compare them with other models, which may not exist yet.
+            that compare them with other models, which may not exist yet. The list
+            of quarantined records is rebuilt too, but only profiles can fail.
     """
     run_sql_file("create_tables.sql")
     if profiles_only:
-        build_models(("+stg_players",), indirect_selection="cautious")
+        build_models(
+            ("+stg_players", "quarantined_records"), indirect_selection="cautious"
+        )
     else:
         build_models(PLAYER_MODELS)
 
