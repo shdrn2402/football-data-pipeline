@@ -4,6 +4,11 @@ on:
   pull_request:
     branches:
       - main
+    # Skipped only if every file of the pull request matches. A skipped workflow
+    # reports no status, so do not make its jobs required checks as they are.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
 
 jobs:
   lint-and-test:
