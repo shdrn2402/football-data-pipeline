@@ -67,10 +67,10 @@ def answer(monkeypatch, service, items):
     )
 
 
-def ingest(monkeypatch, config, endpoint, items):
+def ingest(monkeypatch, config, endpoint, items, team_id=None):
     answer(monkeypatch, ingestion, items)
     ingestion.run_ingestion_pipeline(
-        endpoint, SNAPSHOT, config, league_id=LEAGUE, season=SEASON
+        endpoint, SNAPSHOT, config, league_id=LEAGUE, season=SEASON, team_id=team_id
     )
 
 
@@ -267,6 +267,33 @@ def test_sidelined_keeps_requested_players_the_api_left_out(config, monkeypatch)
     assert [json.loads(row[4]) for row in loaded] == [[period], []]
     [item] = stored(config, "sidelined")
     assert loaded_times("raw_sidelined") == [ingested_at(item)]
+
+
+@pytest.mark.parametrize("dataset", ["players", "injuries", "sidelined"])
+def test_league_and_team_snapshots_replace_only_themselves(
+    config, monkeypatch, dataset
+):
+    def load(player_ids, team_id=None):
+        items = [{"player": {"id": item}, "fixture": {"id": 1}} for item in player_ids]
+        endpoint = "injuries" if dataset == "injuries" else "players_statistics"
+        ingest(monkeypatch, config, endpoint, items, team_id)
+        if dataset == "sidelined":
+            answer(monkeypatch, sidelined, [{"id": player_ids[0], "sidelined": []}])
+            sidelined.run_sidelined_pipeline(config, SNAPSHOT, LEAGUE, SEASON, team_id)
+        clickhouse.load_player_snapshot(dataset, LEAGUE, SEASON, SNAPSHOT, team_id)
+
+    def loaded():
+        return rows("snapshot_team_id, toUInt32(player_id)", f"raw_{dataset}")
+
+    load([7, 8])
+    load([7, 9], team_id=194)
+    assert loaded() == [[0, 7], [0, 8], [194, 7], [194, 9]]
+
+    # A player who left the answer disappears from that snapshot only.
+    load([7], team_id=194)
+    assert loaded() == [[0, 7], [0, 8], [194, 7]]
+    load([8])
+    assert loaded() == [[0, 8], [194, 7]]
 
 
 def test_transfermarkt_keeps_the_dates_of_the_file(config, monkeypatch):

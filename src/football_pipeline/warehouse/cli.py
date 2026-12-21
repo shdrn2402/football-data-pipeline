@@ -64,7 +64,10 @@ def load_match_details_command() -> None:
 @click.option(
     "--snapshot-date", required=True, type=SnapshotDate(), help="Snapshot date."
 )
-@click.option("--team-id", type=int, help="Loads the snapshot of one team.")
+# Team 0 would stand for the whole league in the raw tables.
+@click.option(
+    "--team-id", type=click.IntRange(min=1), help="Loads the snapshot of one team."
+)
 def load_player_snapshot_command(
     dataset: str, league_id: int, season: int, snapshot_date: str, team_id: int | None
 ) -> None:

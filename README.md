@@ -287,7 +287,7 @@ Each stage is a task group mapped over the leagues. API stages share a one-slot 
 
 **Quarantine.** The API sometimes omits a finished match. The download logs it and goes on, and the next run asks for it again. `check_quarantine` lists every finished match without details in `quarantined_matches`: a new one is a warning in the task log and in Slack, one missing for 3 days (`quarantine_days` in `dbt_project.yml`) fails the task and sends the alert. If the source confirms it has no details, add the match to the seed `quarantine_acknowledged` with the reason. The days count from the download that first showed the match as finished. A run tests only its own season and leagues, and skips the stage with `as_of_date`, which leaves matches out on purpose.
 
-**Records without an ID.** Players and injuries that arrive without an ID cannot be tracked and never reach staging. Up to 5% of a league snapshot (`max_missing_id_percent` in `dbt_project.yml`) they are a warning in the task log and in Slack and are listed with their JSON in `quarantined_records`, which covers the latest snapshot of each league season. Above that the response format has probably changed: the staging build fails, the mart keeps the previous data and the alert is sent. A single record never fails the build, as in a small snapshot it alone would exceed any percentage.
+**Records without an ID.** Players and injuries that arrive without an ID cannot be tracked and never reach staging. Up to 5% of a league snapshot (`max_missing_id_percent` in `dbt_project.yml`) they are a warning in the task log and in Slack and are listed with their JSON in `quarantined_records`, which covers the latest full snapshot of each league season; snapshots of one team are not checked. Above that the response format has probably changed: the staging build fails, the mart keeps the previous data and the alert is sent. A single record never fails the build, as in a small snapshot it alone would exceed any percentage.
 
 **Replay.** Fixture lists, players and injuries are stored per snapshot date, so the changes of a season can be replayed from S3 without calling the API: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
 
@@ -389,7 +389,7 @@ uv run football-warehouse load-player-snapshot --dataset injuries  --league-id 8
 uv run football-warehouse build-player-staging
 uv run football-warehouse check-quarantine      # all finished matches without details
 ```
-Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for `sidelined`; `football_dimensions` uses `build-player-staging --profiles-only`.
+Add `--team-id` for a snapshot of one team. It is stored beside the league snapshot of the same date (`snapshot_team_id` in the raw tables, 0 for a whole league) and never replaces it: profiles and absence periods are taken from both, `stg_injuries` only from league snapshots. The DAGs run these steps, except for `sidelined`; `football_dimensions` uses `build-player-staging --profiles-only`.
 
 | Staging table | One row per | Rebuilt |
 | :--- | :--- | :--- |
@@ -403,7 +403,7 @@ Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for
 | `stg_players` | player (latest profile) | fully |
 | `stg_sidelined_players` | player whose absences were requested | fully |
 | `stg_sidelined_periods` | absence period | fully |
-| `stg_injuries` | player and match, latest snapshot of a league season | fully |
+| `stg_injuries` | player and match, latest full snapshot of a league season | fully |
 | `quarantined_matches` | finished match without details, with the days it has been missing | fully, by `check-quarantine` |
 
 `player_id_pins` holds decisions, not derived data: without it new matches or profiles could move past seasons to the other ID of a player. Do not drop it, a rebuild would choose again. If the rules would now choose another ID, `player_id_pins_agree_with_the_rules` warns and the pinned one stays; a reviewed row in the seed `player_id_overrides` goes before the pin and ends the warning.

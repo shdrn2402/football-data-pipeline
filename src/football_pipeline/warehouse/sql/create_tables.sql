@@ -31,8 +31,10 @@ ORDER BY (league_id, season, fixture_id);
 
 -- One row per player of a players snapshot. missing_id_hash is 0,
 -- or a hash of the record and its position if it came without an ID: such records would otherwise
--- share a key and collapse into one row, which hides how many there are. The ALTER
--- adds the column to tables made before it and changes nothing on later runs.
+-- share a key and collapse into one row, which hides how many there are.
+-- snapshot_team_id is 0 for a snapshot of the whole league, or the team it was limited to.
+-- The ALTER adds both columns to tables made before them and changes nothing on later runs.
+-- It is one statement, as a sorting key takes only columns added by the same ALTER.
 CREATE TABLE IF NOT EXISTS raw_players
 (
     league_id UInt32,
@@ -41,17 +43,20 @@ CREATE TABLE IF NOT EXISTS raw_players
     player_id UInt64,
     ingested_at DateTime64(3, 'UTC'),
     payload String,
-    missing_id_hash UInt64
+    missing_id_hash UInt64,
+    snapshot_team_id UInt32
 )
 ENGINE = ReplacingMergeTree(ingested_at)
 PARTITION BY (league_id, season)
-ORDER BY (league_id, season, snapshot_date, player_id, missing_id_hash);
+ORDER BY (league_id, season, snapshot_date, player_id, missing_id_hash, snapshot_team_id);
 
 ALTER TABLE raw_players
     ADD COLUMN IF NOT EXISTS missing_id_hash UInt64,
-    MODIFY ORDER BY (league_id, season, snapshot_date, player_id, missing_id_hash);
+    ADD COLUMN IF NOT EXISTS snapshot_team_id UInt32,
+    MODIFY ORDER BY (league_id, season, snapshot_date, player_id, missing_id_hash, snapshot_team_id);
 
 -- One row per requested player of a sidelined snapshot, '[]' without absences.
+-- snapshot_team_id works as in raw_players.
 CREATE TABLE IF NOT EXISTS raw_sidelined
 (
     league_id UInt32,
@@ -59,14 +64,19 @@ CREATE TABLE IF NOT EXISTS raw_sidelined
     snapshot_date Date,
     player_id UInt64,
     ingested_at DateTime64(3, 'UTC'),
-    periods String
+    periods String,
+    snapshot_team_id UInt32
 )
 ENGINE = ReplacingMergeTree(ingested_at)
 PARTITION BY (league_id, season)
-ORDER BY (league_id, season, snapshot_date, player_id);
+ORDER BY (league_id, season, snapshot_date, player_id, snapshot_team_id);
+
+ALTER TABLE raw_sidelined
+    ADD COLUMN IF NOT EXISTS snapshot_team_id UInt32,
+    MODIFY ORDER BY (league_id, season, snapshot_date, player_id, snapshot_team_id);
 
 -- One row per player and match of an injuries snapshot.
--- missing_id_hash works as in raw_players.
+-- missing_id_hash and snapshot_team_id work as in raw_players.
 CREATE TABLE IF NOT EXISTS raw_injuries
 (
     league_id UInt32,
@@ -76,15 +86,17 @@ CREATE TABLE IF NOT EXISTS raw_injuries
     player_id UInt64,
     ingested_at DateTime64(3, 'UTC'),
     payload String,
-    missing_id_hash UInt64
+    missing_id_hash UInt64,
+    snapshot_team_id UInt32
 )
 ENGINE = ReplacingMergeTree(ingested_at)
 PARTITION BY (league_id, season)
-ORDER BY (league_id, season, snapshot_date, fixture_id, player_id, missing_id_hash);
+ORDER BY (league_id, season, snapshot_date, fixture_id, player_id, missing_id_hash, snapshot_team_id);
 
 ALTER TABLE raw_injuries
     ADD COLUMN IF NOT EXISTS missing_id_hash UInt64,
-    MODIFY ORDER BY (league_id, season, snapshot_date, fixture_id, player_id, missing_id_hash);
+    ADD COLUMN IF NOT EXISTS snapshot_team_id UInt32,
+    MODIFY ORDER BY (league_id, season, snapshot_date, fixture_id, player_id, missing_id_hash, snapshot_team_id);
 
 -- One row per player of a transfermarkt-datasets snapshot, values as in the file.
 -- Current and highest market values are not loaded: they would leak the future.
