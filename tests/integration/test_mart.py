@@ -285,9 +285,11 @@ def test_a_player_without_a_match_has_no_values(database):
 def test_the_mart_shows_how_fresh_the_primary_league_is(database):
     insert_match(1, [player(1, minutes=450)])
     insert_match(2, [player(1, minutes=90)], day=8)
-    # In the fixtures list only: the details of the latest match are missing.
-    insert_match(3, [player(1)], day=15)
-    clickhouse.execute("DELETE FROM raw_match_details WHERE fixture_id = 3")
+    # Lists the player without any statistics.
+    insert_match(3, [player(1, minutes=None)], day=15)
+    # In the fixtures list only, its details are missing.
+    insert_match(4, [player(1)], day=22)
+    clickhouse.execute("DELETE FROM raw_match_details WHERE fixture_id = 4")
 
     build()
 

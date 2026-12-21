@@ -92,9 +92,11 @@ def build_mart_command() -> None:
 
 
 @cli.command("check-quarantine")
-def check_quarantine_command() -> None:
+@click.option("--season", type=int, help="Tests this season only.")
+@click.option("--league-id", type=int, multiple=True, help="Tests this league only.")
+def check_quarantine_command(season: int | None, league_id: tuple[int, ...]) -> None:
     """Lists finished matches without details, fails if one is missing too long."""
-    check_quarantine()
+    check_quarantine(season, league_id)
 
 
 @cli.command("create-dashboard-user")

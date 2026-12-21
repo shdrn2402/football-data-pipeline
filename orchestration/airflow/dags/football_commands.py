@@ -103,8 +103,10 @@ def build_fact_commands(
         ValueError: If a league is not tracked, a date is invalid, or a replay
             names no snapshot date.
     """
-    per_league = league_commands(check_leagues(tracked, league_ids), season)
+    leagues = check_leagues(tracked, league_ids)
+    per_league = league_commands(leagues, season)
     snapshot = check_snapshot_date(run_date, snapshot_date, replay)
+    tested = " ".join(f"--league-id {int(league)}" for league in leagues)
     as_of = (
         f" --as-of-date {date.fromisoformat(as_of_date).isoformat()}"
         if as_of_date
@@ -137,6 +139,8 @@ def build_fact_commands(
         "build_player_staging": [f"{WAREHOUSE} build-player-staging"],
         "build_mart": [f"{WAREHOUSE} build-mart"],
         # With an as-of date later matches are left out on purpose.
-        "check_quarantine": [] if as_of_date else [f"{WAREHOUSE} check-quarantine"],
+        "check_quarantine": []
+        if as_of_date
+        else [f"{WAREHOUSE} check-quarantine --season {int(season)} {tested}"],
     }
     return commands

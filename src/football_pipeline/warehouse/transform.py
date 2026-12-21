@@ -105,14 +105,25 @@ def build_transfermarkt_staging() -> None:
     build_models(TRANSFERMARKT_MODELS, indirect_selection="cautious")
 
 
-def check_quarantine() -> None:
+def check_quarantine(
+    season: int | None = None, league_ids: tuple[int, ...] = ()
+) -> None:
     """Rebuilds the list of finished matches without details and tests their age.
+
+    The list always covers everything loaded, the arguments limit only the tests.
+
+    Args:
+        season (int | None): Season to test, all of them if not given.
+        league_ids (tuple[int, ...]): Leagues to test, all of them if empty.
 
     Raises:
         RuntimeError: If a match has been missing for too long.
     """
     run_sql_file("create_tables.sql")
-    build_models(("quarantine_acknowledged", "quarantined_matches"))
+    build_models(
+        ("quarantine_acknowledged", "quarantined_matches"),
+        {"quarantine_season": season, "quarantine_league_ids": list(league_ids)},
+    )
 
 
 def build_mart() -> None:

@@ -71,8 +71,11 @@ def test_as_of_date_limits_only_the_match_details():
 
 
 def test_the_quarantine_is_checked_unless_matches_are_left_out_on_purpose():
-    assert facts()["check_quarantine"] == [
-        "/app/.venv/bin/football-warehouse check-quarantine"
+    assert facts(league_ids=[88, 94])["check_quarantine"] == [
+        (
+            "/app/.venv/bin/football-warehouse check-quarantine "
+            "--season 2026 --league-id 88 --league-id 94"
+        )
     ]
     assert facts(as_of_date="2026-09-01")["check_quarantine"] == []
 

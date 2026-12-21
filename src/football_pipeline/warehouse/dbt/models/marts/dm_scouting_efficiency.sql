@@ -39,6 +39,8 @@ last_matches AS
 (
     SELECT league_id, season, toDate(max(match_at)) AS last_match_on
     FROM {{ ref('stg_player_matches') }}
+    -- A match can list its players without any statistics.
+    WHERE minutes_played > 0
     GROUP BY league_id, season
 ),
 

@@ -3,4 +3,5 @@
 
 SELECT league_id, season, fixture_id, days_missing
 FROM {{ ref('quarantined_matches') }}
-WHERE NOT is_acknowledged AND days_missing < {{ var('quarantine_days') }}
+WHERE {{ quarantine_scope() }}
+  AND days_missing < {{ var('quarantine_days') }}

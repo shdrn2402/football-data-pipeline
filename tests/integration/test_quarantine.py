@@ -84,3 +84,15 @@ def test_an_acknowledged_match_stays_listed_without_failing(database):
         seed.write_text(original)
 
     assert quarantined() == ["1\t30\t1"]
+
+
+def test_a_run_is_not_failed_by_matches_of_another_season_or_league(database):
+    # Left there by a run with an as-of date.
+    insert_snapshot(days_ago(30), {1: "FT"})
+
+    check_quarantine(season=2025)
+    check_quarantine(season=2026, league_ids=(40,))
+    assert quarantined() == ["1\t30\t0"]
+
+    with pytest.raises(RuntimeError):
+        check_quarantine(season=2026, league_ids=(40, 88))

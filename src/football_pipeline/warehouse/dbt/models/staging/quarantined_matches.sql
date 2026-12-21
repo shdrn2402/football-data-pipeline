@@ -1,7 +1,8 @@
 -- Finished matches whose details are not loaded: the API omitted them, or their
 -- download failed. Derived from raw as a whole, so a match leaves the list once
--- its details arrive. days_missing counts from the first snapshot that showed the
--- match as finished, not from the match, so a paused DAG raises no false alarm.
+-- its details arrive. days_missing counts from the day a download first showed the
+-- match as finished, not from the match or from the snapshot date, which can be
+-- set by hand, so a paused DAG or a backfill raises no false alarm.
 {{ config(materialized='table', engine='MergeTree', order_by='(league_id, season, fixture_id)') }}
 
 WITH missing AS
@@ -14,8 +15,8 @@ WITH missing AS
 
 first_seen AS
 (
-    SELECT fixture_id, min(snapshot_date) AS missing_since
-    FROM {{ source('raw', 'raw_fixtures') }}
+    SELECT fixture_id, min(toDate(ingested_at)) AS missing_since
+    FROM {{ source('raw', 'raw_fixtures') }} FINAL
     WHERE fixture_id IN (SELECT fixture_id FROM missing)
       AND JSONExtractString(payload, 'fixture', 'status', 'short') IN ('FT', 'AET', 'PEN')
     GROUP BY fixture_id
