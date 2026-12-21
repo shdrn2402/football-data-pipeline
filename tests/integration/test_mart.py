@@ -23,6 +23,7 @@ def player(
     interceptions=1,
     cards=0,
     accuracy="20",
+    dribbles=(2, 1),
 ):
     return {
         "player": {"id": player_id, "name": f"Player {player_id}"},
@@ -39,7 +40,7 @@ def player(
                 "passes": {"total": 30, "key": 1, "accuracy": accuracy},
                 "tackles": {"total": 1, "blocks": 1, "interceptions": interceptions},
                 "duels": {"total": 4, "won": 2},
-                "dribbles": {"attempts": 2, "success": 1},
+                "dribbles": {"attempts": dribbles[0], "success": dribbles[1]},
                 "cards": {"yellow": cards, "red": 0},
             }
         ],
@@ -158,6 +159,23 @@ def test_a_metric_the_source_did_not_record_is_null_not_zero(database):
         "index_metrics_complete",
         "player_id = 1",
     ) == ["2022\t\\N\t0\t0", "2023\t0.6\t0\t1"]
+
+
+def test_dribble_success_is_empty_without_attempts_and_never_above_100(database):
+    insert_match(
+        1,
+        [
+            player(1, dribbles=(0, 0)),
+            # The source sends null instead of 0.
+            player(2, dribbles=(None, None)),
+            player(3, dribbles=(4, 1)),
+            player(4, dribbles=(2, 3)),
+        ],
+    )
+
+    build()
+
+    assert mart("dribbles_success_pct") == ["\\N", "\\N", "25", "100"]
 
 
 def test_the_index_ranks_peers_by_weighted_percentiles_and_cards(database):

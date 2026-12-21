@@ -1,5 +1,10 @@
 {% macro per_90(total, minutes) %}90 * {{ total }} / nullIf({{ minutes }}, 0){% endmacro %}
 {% macro percentage(part, whole) %}100 * {{ part }} / nullIf({{ whole }}, 0){% endmacro %}
+{# At most 100, for a source that counts more successes than attempts. Not least(),
+   which skips a NULL and would turn an unknown share into 100. #}
+{% macro capped_percentage(part, whole) -%}
+if({{ percentage(part, whole) }} > 100, 100, {{ percentage(part, whole) }})
+{%- endmacro %}
 {# Share of the comparison group ranked below, 0 to 100; 50 for a group of one. #}
 {% macro percentile(value, partition) %}
 if(

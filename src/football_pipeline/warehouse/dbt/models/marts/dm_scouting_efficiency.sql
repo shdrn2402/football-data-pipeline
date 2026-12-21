@@ -104,7 +104,7 @@ metrics AS
         {{ per_90('s.blocks_total', 's.blocks_minutes') }} AS blocks_per_90,
         {{ per_90('s.duels_won_total', 's.duels_won_minutes') }} AS duels_won_per_90,
         {{ percentage('s.duels_won_total', 's.duels_total_total') }} AS duels_won_pct,
-        least({{ percentage('s.dribbles_success_total', 's.dribbles_attempts_total') }}, 100) AS dribbles_success_pct,
+        {{ capped_percentage('s.dribbles_success_total', 's.dribbles_attempts_total') }} AS dribbles_success_pct,
         {{ percentage('s.passes_accurate_total', 's.passes_judged_total') }} AS pass_accuracy_pct,
         s.rating_minutes_sum / nullIf(s.rating_minutes, 0) AS avg_rating,
         if(s.primary_position = 'G', {{ per_90('s.saves_total', 's.keeping_minutes') }}, NULL) AS saves_per_90,

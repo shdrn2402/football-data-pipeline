@@ -71,7 +71,7 @@ A season is identified by its start year. The mart is rebuilt per season across 
 | Field | Type | Description |
 |---|---|---|
 | `tackles_per_90`, `interceptions_per_90`, `blocks_per_90`, `duels_won_per_90` | `Nullable(Decimal(7,2))` | |
-| `duels_won_pct`, `dribbles_success_pct`, `pass_accuracy_pct` | `Nullable(Decimal(7,2))` | `0` to `100` |
+| `duels_won_pct`, `dribbles_success_pct`, `pass_accuracy_pct` | `Nullable(Decimal(7,2))` | `0` to `100`, NULL without a duel, an attempt or a pass |
 | `avg_rating` | `Nullable(Decimal(7,2))` | API rating weighted by minutes |
 | `saves_per_90`, `goals_conceded_per_90` | `Nullable(Decimal(7,2))` | Goalkeepers only |
 
