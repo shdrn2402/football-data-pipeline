@@ -142,6 +142,7 @@ def test_match_objects_are_loaded_in_batches(monkeypatch, changed, selectors):
     monkeypatch.setenv("AWS_S3_LANDING_BUCKET_NAME", "test-bucket")
     monkeypatch.setattr(clickhouse, "MATCHES_PER_INSERT", 2)
     monkeypatch.setattr(clickhouse, "run_sql_file", lambda *args: None)
+    monkeypatch.setattr(clickhouse, "delete_if_present", lambda *args: None)
     monkeypatch.setattr(clickhouse, "find_changed_match_objects", lambda: changed)
     monkeypatch.setattr(
         clickhouse, "load_raw_snapshot", lambda params, sql: urls.append(params)
@@ -152,6 +153,21 @@ def test_match_objects_are_loaded_in_batches(monkeypatch, changed, selectors):
     assert [url["s3_url"].partition("fixture_id=")[2] for url in urls] == [
         f"{selector}/data.json" for selector in selectors
     ]
+
+
+def test_match_rows_without_ids_are_removed_before_looking_for_changes(monkeypatch):
+    steps = []
+    monkeypatch.setattr(clickhouse, "run_sql_file", lambda *args: None)
+    monkeypatch.setattr(
+        clickhouse, "delete_if_present", lambda *args: steps.append(args)
+    )
+    monkeypatch.setattr(
+        clickhouse, "find_changed_match_objects", lambda: steps.append("find") or []
+    )
+
+    clickhouse.load_match_details()
+
+    assert steps == [("raw_match_details", "league_id = 0 OR season = 0", {}), "find"]
 
 
 @pytest.mark.parametrize(("matching", "deletes"), [("3", True), ("0", False)])

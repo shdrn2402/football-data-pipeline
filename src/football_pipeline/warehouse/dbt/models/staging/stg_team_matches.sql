@@ -7,7 +7,8 @@
         unique_key='fixture_id',
         engine='MergeTree',
         order_by='(league_id, season, fixture_id, team_id)',
-        partition_by='(league_id, season)'
+        partition_by='(league_id, season)',
+        post_hook='{{ delete_superseded_matches() }}'
     )
 }}
 
@@ -15,8 +16,9 @@ WITH matches AS
 (
     SELECT league_id, season, fixture_id, ingested_at, payload
     FROM {{ source('raw', 'raw_match_details') }} FINAL
+    WHERE {{ is_latest_match_version() }}
     {% if is_incremental() %}
-    WHERE (fixture_id, ingested_at) NOT IN (SELECT fixture_id, ingested_at FROM {{ this }})
+      AND (fixture_id, ingested_at) NOT IN (SELECT fixture_id, ingested_at FROM {{ this }})
     {% endif %}
 ),
 

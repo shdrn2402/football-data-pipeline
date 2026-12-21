@@ -234,6 +234,10 @@ def find_changed_match_objects() -> list[int]:
 def load_match_details() -> None:
     """Loads new and changed match details from S3 into the raw table."""
     run_sql_file("create_tables.sql")
+    # The league and season are part of the key, so a corrected match never replaces
+    # a row without them. Without its row the object counts as new: if it is still
+    # broken it is loaded again and the dbt test reports it.
+    delete_if_present("raw_match_details", "league_id = 0 OR season = 0", {})
     changed = find_changed_match_objects()
     template = read_config()["api"]["endpoints"]["match_details"]["s3_template"]
     for start in range(0, len(changed), MATCHES_PER_INSERT):
