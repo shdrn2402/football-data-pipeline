@@ -29,7 +29,7 @@ docker run -d --rm --name football-test-s3 --network football_airflow --network-
 RUN_INTEGRATION_TESTS=1 uv run pytest tests/integration
 ```
 
-CI also loads the Airflow DAGs in the Airflow image of the compose file (job `dag-parse` in `.github/workflows/ci.yaml`) and fails if a DAG file does not import or a DAG is missing, then runs the facts DAG with containers that fail on purpose (`tests/airflow/check_failure_isolation.py`). To run it locally, copy the commands of its steps; they need only Docker. When you upgrade Airflow, change the image tag in both the compose file and this job.
+CI also loads the Airflow DAGs in the Airflow image of the compose file (job `dag-parse` in `.github/workflows/ci.yaml`) and fails if a DAG file does not import or a DAG is missing, then runs the facts DAG with containers that fail on purpose (`tests/airflow/check_failure_isolation.py`) and checks that connections keep special characters in passwords (`tests/airflow/check_connections.py`). To run it locally, copy the commands of its steps; they need only Docker. When you upgrade Airflow, change the image tag in both the compose file and this job.
 
 ## Workflow
 

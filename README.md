@@ -90,7 +90,7 @@ football-data-pipeline/
 ├── terraform/                # IaC definitions (S3, IAM)
 ├── terraform-backend/        # IaC state bucket definition
 ├── tests/
-│   ├── airflow/              # Failure isolation of the facts DAG, run in the Airflow image
+│   ├── airflow/              # Failure isolation and connections, run in the Airflow image
 │   ├── integration/          # S3 loads, dbt models and dashboard queries on a real ClickHouse
 │   └── unit/                 # No external services
 ├── AGENTS.md                 # Rules shared by all AI agents
@@ -202,6 +202,10 @@ Launch Airflow:
 ```bash
 docker compose --env-file .env -f orchestration/airflow/compose.yaml up -d
 ```
+
+Airflow does not start while `FERNET_KEY`, `AIRFLOW__API_AUTH__JWT_SECRET` or `_AIRFLOW_WWW_USER_PASSWORD` is empty or keeps its value from `env.example`: Compose names an empty variable at once, and `docker logs airflow-airflow-init-1` names one that still has the template value. The command that generates each key is in `env.example`.
+
+On every start `airflow-init` writes the connections from `.env` to the Airflow database, encrypted with `FERNET_KEY`, so change them in `.env`, not in the UI. The UI password in `.env` applies only when the user is created; change it later with `airflow users reset-password` in the scheduler container. Put a value with `$`, `#` or quotes in single quotes. Only the scheduler mounts the Docker socket, which gives root access to the host.
 
 Variables exported in your shell take precedence over `.env` here, so unset your own `AWS_*` variables before launching, or Airflow receives them instead of the data loader keys.
 

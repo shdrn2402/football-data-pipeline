@@ -9,9 +9,9 @@ x-airflow-common: &airflow-common
     # --- Database (Metastore) ---
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_POSTGRES_USER}:${AIRFLOW_POSTGRES_PASSWORD}@postgres/${AIRFLOW_POSTGRES_DB}
     # --- Security & Auth ---
-    AIRFLOW__CORE__FERNET_KEY: ${FERNET_KEY}
+    AIRFLOW__CORE__FERNET_KEY: ${FERNET_KEY:?set FERNET_KEY in .env}
     AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
-    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET:-airflow_jwt_secret}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET:?set AIRFLOW__API_AUTH__JWT_SECRET in .env}
     AIRFLOW__API_AUTH__JWT_ISSUER: ${AIRFLOW__API_AUTH__JWT_ISSUER:-airflow}
     # --- Core & Scheduling ---
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -19,27 +19,19 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: 'http://airflow-apiserver:8080/execution/'
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
-    # --- Connections ---
-    AIRFLOW_CONN_AWS_S3_CONN: '{"conn_type": "aws", "login": "${AWS_ACCESS_KEY_ID}", "password": "${AWS_SECRET_ACCESS_KEY}", "extra": {"region_name": "${AWS_DEFAULT_REGION:-eu-central-1}"}}'
-    AIRFLOW_CONN_API_FOOTBALL_CONN: '{"conn_type": "generic", "password": "${API_FOOTBALL_KEY}"}'
-    AIRFLOW_CONN_CLICKHOUSE_CONN: '{"conn_type": "generic", "host": "clickhouse", "port": 8123, "login": "${CLICKHOUSE_USER}", "password": "${CLICKHOUSE_PASSWORD}", "schema": "${CLICKHOUSE_DB}"}'
-    # Without a webhook the connection is empty and no alert is sent.
-    AIRFLOW_CONN_SLACK_WEBHOOK_CONN: '{"conn_type": "slackwebhook", "password": "${SLACK_WEBHOOK_URL:-}"}'
+    # --- Variables (airflow-init writes the connections) ---
     AIRFLOW_VAR_LANDING_BUCKET_NAME: ${AWS_S3_LANDING_BUCKET_NAME}
     AIRFLOW_VAR_API_DELAY_SECONDS: ${API_DELAY_SECONDS:-}
     # --- Task containers ---
     # Host path of configs/, mounted into the task containers by the DAGs.
     FOOTBALL_CONFIG_HOST_DIR: ${FOOTBALL_CONFIG_HOST_DIR:?set FOOTBALL_CONFIG_HOST_DIR in .env to the absolute host path of configs/}
-  group_add:
-    - "${AIRFLOW_DOCKER_GID:-999}"
   volumes:
-    - ${AIRFLOW_PROJ_DIR:-.}/dags:/opt/airflow/dags
-    - ${AIRFLOW_PROJ_DIR:-.}/logs:/opt/airflow/logs
-    - ${AIRFLOW_PROJ_DIR:-.}/config:/opt/airflow/config
-    - ${AIRFLOW_PROJ_DIR:-.}/plugins:/opt/airflow/plugins
-    - /var/run/docker.sock:/var/run/docker.sock
+    - &dags-volume ${AIRFLOW_PROJ_DIR:-.}/dags:/opt/airflow/dags
+    - &logs-volume ${AIRFLOW_PROJ_DIR:-.}/logs:/opt/airflow/logs
+    - &config-volume ${AIRFLOW_PROJ_DIR:-.}/config:/opt/airflow/config
+    - &plugins-volume ${AIRFLOW_PROJ_DIR:-.}/plugins:/opt/airflow/plugins
     # The DAG reads the tracked leagues from here. Outside /opt/airflow, as it is read-only.
-    - ${AIRFLOW_PROJ_DIR:-.}/../../configs:/opt/football/configs:ro
+    - &football-volume ${AIRFLOW_PROJ_DIR:-.}/../../configs:/opt/football/configs:ro
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
     postgres:
@@ -67,18 +59,35 @@ services:
     command:
       - -c
       - |
+        python /opt/football/setup/airflow_setup.py check-secrets || exit 1
         mkdir -v -p /opt/airflow/{logs,dags,plugins,config}
         chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/
         # One call: a second /entrypoint in the same container loses HOME.
         /entrypoint bash -c "airflow version \
           && airflow pools set api_football 1 'API requests share one rate limit' \
-          && airflow pools set warehouse 1 'dbt builds must not overlap'"
+          && airflow pools set warehouse 1 'dbt builds must not overlap' \
+          && python /opt/football/setup/airflow_setup.py import-connections"
+    volumes:
+      - *dags-volume
+      - *logs-volume
+      - *config-volume
+      - *plugins-volume
+      - ${AIRFLOW_PROJ_DIR:-.}/setup:/opt/football/setup:ro
     environment:
       <<: *airflow-common-env
       _AIRFLOW_DB_MIGRATE: 'true'
       _AIRFLOW_WWW_USER_CREATE: 'true'
-      _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:-airflow}
-      _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:-airflow}
+      _AIRFLOW_WWW_USER_USERNAME: ${_AIRFLOW_WWW_USER_USERNAME:?set _AIRFLOW_WWW_USER_USERNAME in .env}
+      _AIRFLOW_WWW_USER_PASSWORD: ${_AIRFLOW_WWW_USER_PASSWORD:?set _AIRFLOW_WWW_USER_PASSWORD in .env}
+      # Sources of the connections. Listed here, as env_file ignores shell variables.
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY in .env}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-eu-central-1}
+      API_FOOTBALL_KEY: ${API_FOOTBALL_KEY:?set API_FOOTBALL_KEY in .env}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:?set CLICKHOUSE_USER in .env}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:?set CLICKHOUSE_DB in .env}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
 
   airflow-apiserver:
     <<: *airflow-common
@@ -101,6 +110,17 @@ services:
   airflow-scheduler:
     <<: *airflow-common
     command: scheduler
+    # The only service that starts containers: with LocalExecutor tasks run here.
+    # The Docker socket gives root on the host, so no other service gets it.
+    group_add:
+      - "${AIRFLOW_DOCKER_GID:-999}"
+    volumes:
+      - *dags-volume
+      - *logs-volume
+      - *config-volume
+      - *plugins-volume
+      - *football-volume
+      - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
       test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
       interval: 30s
