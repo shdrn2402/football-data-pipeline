@@ -2,10 +2,12 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
+from click.testing import CliRunner
 
 from football_pipeline.core.config import DEFAULT_CONFIG_PATH, read_config
 from football_pipeline.services import ingestion
 from football_pipeline.warehouse import clickhouse
+from football_pipeline.warehouse.cli import cli as warehouse_cli
 
 
 @pytest.mark.parametrize(
@@ -44,7 +46,7 @@ def test_build_fixtures_s3_url_matches_ingestion_key(monkeypatch, tmp_path, temp
 def test_read_statements_splits_create_tables():
     statements = clickhouse.read_statements("create_tables.sql")
 
-    assert len(statements) == 9
+    assert len(statements) == 10
     assert all(
         "CREATE TABLE IF NOT EXISTS" in s or "ADD COLUMN IF NOT EXISTS" in s
         for s in statements
@@ -171,15 +173,15 @@ def test_delete_runs_only_when_rows_match(monkeypatch, matching, deletes):
 
 
 @pytest.mark.parametrize(
-    ("dataset", "team_id", "loaded", "deletes", "fails"),
+    ("dataset", "team_id", "loaded", "scope", "fails"),
     [
-        ("players", None, "5", True, False),
-        ("players", 194, "5", False, False),
-        ("sidelined", None, "0", True, True),
-        ("injuries", None, "0", True, False),
+        ("players", None, "5", 0, False),
+        ("players", 194, "5", 194, False),
+        ("sidelined", None, "0", 0, True),
+        ("injuries", None, "0", 0, False),
     ],
 )
-def test_load_player_snapshot(monkeypatch, dataset, team_id, loaded, deletes, fails):
+def test_load_player_snapshot(monkeypatch, dataset, team_id, loaded, scope, fails):
     statements = []
 
     def fake_execute(statement, params=None):
@@ -192,7 +194,11 @@ def test_load_player_snapshot(monkeypatch, dataset, team_id, loaded, deletes, fa
     monkeypatch.setattr(clickhouse, "load_raw_snapshot", lambda *args: None)
     deleted = []
     monkeypatch.setattr(
-        clickhouse, "delete_if_present", lambda table, *args: deleted.append(table)
+        clickhouse,
+        "delete_if_present",
+        lambda table, condition, params: deleted.append(
+            (table, "snapshot_team_id" in condition, params["team_id"])
+        ),
     )
     arguments = (dataset, 88, 2023, "2026-11-27", team_id)
 
@@ -202,4 +208,16 @@ def test_load_player_snapshot(monkeypatch, dataset, team_id, loaded, deletes, fa
     else:
         clickhouse.load_player_snapshot(*arguments)
 
-    assert deleted == ([f"raw_{dataset}"] if deletes else [])
+    assert deleted == [(f"raw_{dataset}", True, scope)]
+
+
+def test_team_zero_cannot_replace_the_league_snapshot():
+    arguments = "--dataset injuries --league-id 88 --season 2023 --team-id 0"
+
+    result = CliRunner().invoke(
+        warehouse_cli,
+        ["load-player-snapshot", *arguments.split(), "--snapshot-date", "2026-11-27"],
+    )
+
+    assert result.exit_code == 2
+    assert "--team-id" in result.output

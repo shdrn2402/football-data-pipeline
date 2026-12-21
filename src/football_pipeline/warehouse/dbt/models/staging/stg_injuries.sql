@@ -1,4 +1,4 @@
--- One row per player and missed or doubtful match, from the latest snapshot of
+-- One row per player and missed or doubtful match, from the latest full snapshot of
 -- each league season, so a row the API withdrew disappears.
 {{ config(materialized='table', engine='MergeTree', order_by='(league_id, season, fixture_id, player_id)') }}
 

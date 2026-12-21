@@ -34,6 +34,8 @@ SNAPSHOT_FILTER = (
     "league_id = {league_id:UInt32} AND season = {season:UInt16} "
     "AND snapshot_date = {snapshot_date:Date}"
 )
+# A league and a team snapshot of one date are separate, team 0 is the whole league.
+SCOPED_SNAPSHOT_FILTER = f"{SNAPSHOT_FILTER} AND snapshot_team_id = {{team_id:UInt32}}"
 
 
 def read_statements(file_name: str) -> list[str]:
@@ -277,6 +279,8 @@ def load_player_snapshot(
 ) -> None:
     """Replaces one players, sidelined or injuries snapshot in its raw table.
 
+    A team snapshot is kept beside that of its league, neither replaces the other.
+
     Raises:
         ValueError: If a players or sidelined snapshot loaded no rows.
     """
@@ -288,16 +292,15 @@ def load_player_snapshot(
         "league_id": league_id,
         "season": season,
         "snapshot_date": snapshot_date,
+        "team_id": team_id or 0,
     }
     run_sql_file("create_tables.sql")
-    # A team snapshot holds a part of the league, so only a league load replaces all.
-    if team_id is None:
-        delete_if_present(f"raw_{dataset}", SNAPSHOT_FILTER, snapshot)
+    delete_if_present(f"raw_{dataset}", SCOPED_SNAPSHOT_FILTER, snapshot)
     load_raw_snapshot({**snapshot, "s3_url": s3_url}, f"load_raw_{dataset}.sql")
 
     loaded = int(
         execute(
-            f"SELECT count() FROM raw_{dataset} FINAL WHERE {SNAPSHOT_FILTER}",
+            f"SELECT count() FROM raw_{dataset} FINAL WHERE {SCOPED_SNAPSHOT_FILTER}",
             snapshot,
         )
     )

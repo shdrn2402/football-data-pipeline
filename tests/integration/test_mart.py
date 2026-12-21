@@ -85,7 +85,7 @@ def insert_profile(player_id, born, name=""):
     payload = {"player": {"id": player_id, "name": name, "birth": {"date": born}}}
     clickhouse.execute(
         "INSERT INTO raw_players VALUES (88, 2023, {day:Date}, {id:UInt64}, "
-        "toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0)",
+        "toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0, 0)",
         {"day": SNAPSHOT, "id": player_id, "payload": json.dumps(payload)},
     )
 
@@ -98,7 +98,7 @@ def insert_injury(fixture_id, player_id, reason):
     }
     clickhouse.execute(
         "INSERT INTO raw_injuries VALUES (88, 2023, {day:Date}, {fixture:UInt64}, "
-        "{id:UInt64}, toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0)",
+        "{id:UInt64}, toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0, 0)",
         {
             "day": SNAPSHOT,
             "fixture": fixture_id,

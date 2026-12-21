@@ -117,12 +117,12 @@ def test_a_broken_match_fails_without_changing_staging(database):
 def insert_sidelined(day, player_id, periods):
     clickhouse.execute(
         "INSERT INTO raw_sidelined VALUES (88, 2023, {day:Date}, {id:UInt64}, "
-        "toDateTime64({day:Date}, 3, 'UTC'), {periods:String})",
+        "toDateTime64({day:Date}, 3, 'UTC'), {periods:String}, 0)",
         {"day": day, "id": player_id, "periods": json.dumps(periods)},
     )
 
 
-def insert_injury(day, player_id):
+def insert_injury(day, player_id, snapshot_team_id=0):
     payload = {
         "player": {"type": "Missing Fixture", "reason": "Knee Injury"},
         "team": {"id": 33},
@@ -130,8 +130,13 @@ def insert_injury(day, player_id):
     }
     clickhouse.execute(
         "INSERT INTO raw_injuries VALUES (88, 2023, {day:Date}, 1, {id:UInt64}, "
-        "toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0)",
-        {"day": day, "id": player_id, "payload": json.dumps(payload)},
+        "toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0, {team:UInt32})",
+        {
+            "day": day,
+            "id": player_id,
+            "payload": json.dumps(payload),
+            "team": snapshot_team_id,
+        },
     )
 
 
@@ -155,6 +160,29 @@ def test_absences_follow_the_latest_answer(database):
     assert query("SELECT player_id FROM stg_injuries") == ["1"]
 
 
+@pytest.mark.parametrize("day", ["2026-11-01", "2026-11-02"])
+def test_a_team_snapshot_does_not_replace_the_injuries_of_its_league(database, day):
+    insert_injury("2026-11-01", 1)
+    insert_injury("2026-11-01", 2)
+    insert_injury(day, 3, snapshot_team_id=33)
+
+    build_player_staging()
+
+    assert query("SELECT player_id FROM stg_injuries ORDER BY 1") == ["1", "2"]
+
+
+def test_profiles_of_a_team_snapshot_are_used(database):
+    clickhouse.execute(
+        "INSERT INTO raw_players VALUES "
+        "(88, 2023, '2026-11-01', 1, now(), '{}', 0, 0), "
+        "(88, 2023, '2026-11-01', 2, now(), '{}', 0, 33)"
+    )
+
+    build_player_staging(profiles_only=True)
+
+    assert query("SELECT player_id FROM stg_players ORDER BY 1") == ["1", "2"]
+
+
 def test_the_latest_profile_wins(database):
     for day, nationality in (("2026-11-01", "Spain"), ("2026-11-02", "Ghana")):
         payload = {
@@ -166,7 +194,7 @@ def test_the_latest_profile_wins(database):
         }
         clickhouse.execute(
             "INSERT INTO raw_players VALUES (88, 2023, {day:Date}, 1, "
-            "toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0)",
+            "toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0, 0)",
             {"day": day, "payload": json.dumps(payload)},
         )
 
@@ -216,7 +244,7 @@ def insert_profile(player_id, born="2000-01-01"):
     payload = {"player": {"id": player_id, "birth": {"date": born}}}
     clickhouse.execute(
         "INSERT INTO raw_players VALUES (88, 2023, '2026-11-01', {id:UInt64}, "
-        "toDateTime64('2026-11-01', 3, 'UTC'), {payload:String}, 0)",
+        "toDateTime64('2026-11-01', 3, 'UTC'), {payload:String}, 0, 0)",
         {"id": player_id, "payload": json.dumps(payload)},
     )
 

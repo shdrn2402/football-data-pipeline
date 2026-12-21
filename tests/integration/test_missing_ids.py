@@ -24,7 +24,7 @@ ORDER BY (league_id, season, snapshot_date, player_id)
 """
 
 
-def insert(table, good, broken, day="2026-11-01", league_id=88):
+def insert(table, good, broken, day="2026-11-01", league_id=88, team_id=0):
     """Adds a snapshot with this many records with and without a player ID."""
     records = [
         {
@@ -35,6 +35,7 @@ def insert(table, good, broken, day="2026-11-01", league_id=88):
             "ingested_at": f"{day} 00:00:00.000",
             "payload": json.dumps({"fixture": {"date": f"{day}T18:00:00+00:00"}}),
             "missing_id_hash": 0 if number <= good else number,
+            "snapshot_team_id": team_id,
             **({"fixture_id": league_id} if table == "raw_injuries" else {}),
         }
         for number in range(1, good + broken + 1)
@@ -90,6 +91,26 @@ def test_many_records_without_an_id_fail_without_changing_staging(
     build_player_staging()
 
 
+@pytest.mark.parametrize("table", ["raw_players", "raw_injuries"])
+def test_a_team_snapshot_does_not_hide_broken_records_of_its_league(database, table):
+    insert(table, good=90, broken=10)
+    insert(table, good=10, broken=0, day="2026-11-02", team_id=194)
+
+    with pytest.raises(RuntimeError):
+        build_player_staging()
+
+
+@pytest.mark.parametrize("day", ["2026-11-01", "2026-11-02"])
+@pytest.mark.parametrize("table", ["raw_players", "raw_injuries"])
+def test_broken_records_of_a_team_do_not_count_towards_its_league(database, table, day):
+    insert(table, good=20, broken=1)
+    insert(table, good=0, broken=10, day=day, team_id=194)
+
+    build_player_staging()
+
+    assert count("quarantined_records") == 1
+
+
 def test_one_broken_record_of_a_small_snapshot_does_not_fail(database):
     insert("raw_injuries", good=3, broken=1)
 
@@ -131,7 +152,7 @@ def test_rows_without_a_hash_are_checked_too(database):
 
 def test_an_injury_without_a_match_is_quarantined(database):
     clickhouse.execute(
-        "INSERT INTO raw_injuries VALUES (88, 2023, '2026-11-01', 0, 7, now(), '{}', 5)"
+        "INSERT INTO raw_injuries VALUES (88, 2023, '2026-11-01', 0, 7, now(), '{}', 5, 0)"
     )
 
     build_player_staging()
@@ -155,3 +176,43 @@ def test_an_existing_table_gets_the_column_and_keeps_its_rows(database):
 
     # The rows of player 1 collapse, the two broken ones do not.
     assert count("raw_players") == 3
+
+
+def test_older_tables_get_the_scope_and_stay_league_snapshots(database):
+    """Tables with missing_id_hash, but made before snapshot_team_id."""
+    keys = {
+        "raw_players": "player_id, missing_id_hash",
+        "raw_sidelined": "player_id",
+        "raw_injuries": "fixture_id, player_id, missing_id_hash",
+    }
+    for table, key in keys.items():
+        clickhouse.execute(f"RENAME TABLE {table} TO new_{table}")
+        clickhouse.execute(
+            f"CREATE TABLE {table} ENGINE = ReplacingMergeTree(ingested_at) "
+            "PARTITION BY (league_id, season) "
+            f"ORDER BY (league_id, season, snapshot_date, {key}) "
+            f"AS SELECT * EXCEPT snapshot_team_id FROM new_{table}"
+        )
+        clickhouse.execute(
+            f"INSERT INTO {table} (league_id, season, snapshot_date, player_id, "
+            "ingested_at) VALUES (88, 2023, '2026-11-01', 1, now())"
+        )
+
+    clickhouse.run_sql_file("create_tables.sql")
+    clickhouse.run_sql_file("create_tables.sql")
+
+    for table, key in keys.items():
+        # The same player in a team snapshot of that date is a row of its own.
+        clickhouse.execute(
+            f"INSERT INTO {table} (league_id, season, snapshot_date, player_id, "
+            "ingested_at, snapshot_team_id) "
+            "VALUES (88, 2023, '2026-11-01', 1, now(), 194)"
+        )
+        assert (
+            clickhouse.execute(f"SELECT snapshot_team_id FROM {table} FINAL ORDER BY 1")
+            == "0\n194"
+        )
+        assert clickhouse.execute(
+            "SELECT sorting_key FROM system.tables "
+            f"WHERE database = currentDatabase() AND name = '{table}'"
+        ) == (f"league_id, season, snapshot_date, {key}, snapshot_team_id")
