@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-# Defined in compose.yaml from SLACK_WEBHOOK_URL.
+# Written by setup/airflow_setup.py from SLACK_WEBHOOK_URL.
 CONNECTION_ID = "slack_webhook_conn"
 # A Jinja template, rendered with the context of the failed task. The command of
 # a container task names the league and season.

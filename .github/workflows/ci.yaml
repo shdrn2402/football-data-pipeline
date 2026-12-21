@@ -111,3 +111,13 @@ jobs:
               airflow pools set api_football 1 "API requests"
               airflow pools set warehouse 1 "Warehouse tasks"
               python tests/airflow/check_failure_isolation.py'
+
+      - name: Check that connections keep special characters in passwords
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo:ro" -w /repo \
+            --entrypoint bash apache/airflow:3.3.2-python3.13 -c '
+              set -e
+              export AIRFLOW__CORE__FERNET_KEY=$(python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")
+              airflow db migrate
+              python tests/airflow/check_connections.py'
