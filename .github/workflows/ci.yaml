@@ -22,6 +22,15 @@ jobs:
           --health-cmd "wget --spider --quiet http://127.0.0.1:8123/ping"
           --health-interval 5s
           --health-retries 20
+      # Stands in for AWS S3. ClickHouse reaches it as http://s3:5000.
+      s3:
+        image: motoserver/moto:5.1.22
+        ports:
+          - 5000:5000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:5000/moto-api/"
+          --health-interval 5s
+          --health-retries 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -49,7 +58,7 @@ jobs:
       - name: Run unit tests
         run: uv run pytest tests/
 
-      - name: Run dbt models against ClickHouse
+      - name: Run integration tests against ClickHouse and S3
         run: uv run pytest tests/integration
         env:
           RUN_INTEGRATION_TESTS: "1"

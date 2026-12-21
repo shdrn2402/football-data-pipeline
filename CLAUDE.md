@@ -13,7 +13,7 @@ uv sync --frozen --dev
 uv run ruff check src/ tests/ orchestration/
 uv run ruff format --check src/ tests/ orchestration/
 uv run pytest tests/
-RUN_INTEGRATION_TESTS=1 uv run pytest tests/integration   # dbt models; needs a ClickHouse and CLICKHOUSE_* variables
+RUN_INTEGRATION_TESTS=1 uv run pytest tests/integration   # dbt models and S3 loads; needs a ClickHouse, a test S3 server and CLICKHOUSE_* variables
 ```
 
 A separate CI job, `dag-parse`, loads `orchestration/airflow/dags/` with `DagBag` in the `apache/airflow:3.3.2-python3.13` image and fails on an import error or if `football_dimensions` or `football_facts` is missing, then runs `tests/airflow/check_failure_isolation.py`. The image tag is set both there and in the compose file: change both when upgrading Airflow.
@@ -83,7 +83,7 @@ ELT pipeline: API-Sports (API-Football v3) → S3 landing zone (raw JSON) → Cl
 
 **Configuration / env vars** — one root `.env` (template: `env.example`) serves Airflow and local `uv run`; the code reads `API_FOOTBALL_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_LANDING_BUCKET_NAME`, `CLICKHOUSE_HOST/PORT/USER/PASSWORD/DB`. Airflow compose turns them into connections `aws_s3_conn`, `api_football_conn`, `clickhouse_conn` (host fixed to the `clickhouse` service) and variables `landing_bucket_name`, `api_delay_seconds`. `PIPELINE_CONFIG_PATH` / `PIPELINE_ENV_PATH` override config/.env locations. Both CLIs load the env file through `load_env()` (`core/config.py`), which never overrides variables already set.
 
-**Tests** — unit tests (`tests/unit/`) use no external services; `tests/integration/` runs the dbt models against a real ClickHouse in a temporary database and is skipped unless `RUN_INTEGRATION_TESTS=1` (CI sets it). In unit tests network, S3 and ClickHouse calls are replaced with `monkeypatch.setattr` on module-level functions (e.g. `ingestion.fetch_data`, `clickhouse.execute`). Keep functions module-level so this pattern keeps working.
+**Tests** — unit tests (`tests/unit/`) use no external services; `tests/integration/` runs the dbt models against a real ClickHouse in a temporary database and is skipped unless `RUN_INTEGRATION_TESTS=1` (CI sets it). `test_raw_loads.py` runs the real services and every `load_raw_*.sql` against a local S3 server (moto, `S3_TEST_URL`, and `S3_TEST_CLICKHOUSE_URL` as ClickHouse sees it): a new raw load needs a test there, as the other tests insert into the raw tables directly. It replaces `build_s3_url`, so the AWS address itself is covered only by unit tests. In unit tests network, S3 and ClickHouse calls are replaced with `monkeypatch.setattr` on module-level functions (e.g. `ingestion.fetch_data`, `clickhouse.execute`). Keep functions module-level so this pattern keeps working.
 
 ## Conventions
 
