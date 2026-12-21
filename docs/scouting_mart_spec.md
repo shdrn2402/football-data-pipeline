@@ -44,6 +44,8 @@ A season is identified by its start year. The mart is rebuilt per season across 
 | `current_club_id` | `UInt64` | Club of the player's last match in the season |
 | `clubs_count` | `UInt8` | Clubs the player appeared for in the tracked leagues |
 | `is_season_complete` | `UInt8` | `0` for an ongoing season, whose percentiles are not comparable with finished ones |
+| `league_updated_on` | `Date` | Day the fixtures of the primary league were last downloaded for the season. A league that lags behind the others failed to load |
+| `league_last_match_on` | `Date` | Last match of the primary league in the season with player statistics loaded |
 | `index_metrics_complete` | `UInt8` | `1` if every metric of the index was recorded in the season of the primary league |
 
 ### Playing time
