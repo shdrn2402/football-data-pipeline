@@ -160,3 +160,18 @@ def test_staging_holds_the_latest_snapshot(profiles):
     assert query(
         "SELECT valuation_date, market_value_eur FROM stg_transfermarkt_valuations"
     ) == ["2024-06-01\t150000"]
+
+
+@pytest.mark.parametrize("valued", ["2026-09-01", None])
+def test_tables_of_different_snapshots_fail_the_build(profiles, valued):
+    their_player(11, "Old Name", snapshot="2026-09-01")
+    their_player(11, "New Name")
+    if valued:
+        valuation(11, "2024-06-01", "100000", snapshot=valued)
+
+    with pytest.raises(RuntimeError, match="dbt build failed"):
+        build_transfermarkt_staging()
+
+    # Once the other file of the snapshot is loaded, the build passes.
+    valuation(11, "2024-06-01", "100000")
+    build_transfermarkt_staging()
