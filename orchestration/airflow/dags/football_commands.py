@@ -136,5 +136,7 @@ def build_fact_commands(
         ),
         "build_player_staging": [f"{WAREHOUSE} build-player-staging"],
         "build_mart": [f"{WAREHOUSE} build-mart"],
+        # With an as-of date later matches are left out on purpose.
+        "check_quarantine": [] if as_of_date else [f"{WAREHOUSE} check-quarantine"],
     }
     return commands

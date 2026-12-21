@@ -39,5 +39,8 @@ with DAG(
             "load_injuries",
             "build_player_staging",
             "build_mart",
+            "check_quarantine",
         ],
+        # Data tests of the staging guard the mart.
+        gated=("build_mart",),
     )
