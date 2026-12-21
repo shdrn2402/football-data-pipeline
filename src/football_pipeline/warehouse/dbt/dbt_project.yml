@@ -29,6 +29,9 @@ vars:
   recorded_share: 0.5
   # A market value older than this at a season cut-off is not used.
   max_valuation_age_days: 365
+  # A finished match without details is a warning until this many days, then an
+  # error.
+  quarantine_days: 3
 
 seeds:
   football:
@@ -46,6 +49,10 @@ seeds:
       +column_types:
         player_id: UInt64
         transfermarkt_player_id: UInt64
+        reason: String
+    quarantine_acknowledged:
+      +column_types:
+        fixture_id: UInt64
         reason: String
     player_id_overrides:
       +column_types:

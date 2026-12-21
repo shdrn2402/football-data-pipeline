@@ -12,6 +12,7 @@ import yaml
 from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.providers.slack.notifications.slack_webhook import SlackWebhookNotifier
 from airflow.sdk import Param, TaskGroup, get_current_context, task
+from airflow.sdk.exceptions import AirflowException
 from docker.types import Mount
 from football_alerts import CONNECTION_ID, MESSAGE, alerts_enabled
 
@@ -89,19 +90,24 @@ def common_params() -> dict:
     }
 
 
-def chain_stages(builder: Callable[..., dict], stages: list[str]) -> None:
+def chain_stages(
+    builder: Callable[..., dict], stages: list[str], gated: tuple[str, ...] = ()
+) -> None:
     """Adds the stages to the current DAG, one after another.
 
     A stage is a task group that runs one container per command, one at a time
     within its pool. Extract stages call the API, the others use the warehouse.
 
+    A stage runs even if the one before it failed, so a failure of one league does
+    not stop the others. The run still ends as failed, see watcher below.
+
     Args:
         builder (Callable): Returns the commands of a run, a list per stage.
         stages (list[str]): Stage names in the order they run.
+        gated (tuple[str, ...]): Stages that need the one before them to succeed.
     """
 
-    # A skipped stage must not skip the stages after it.
-    @task(trigger_rule="none_failed")
+    @task
     def plan(stage: str) -> list[str]:
         context = get_current_context()
         return builder(
@@ -127,8 +133,22 @@ def chain_stages(builder: Callable[..., dict], stages: list[str]) -> None:
                 network_mode=network,
                 environment=environment,
                 mounts=[CONFIG_MOUNT],
-            ).expand(command=plan(stage))
+            ).expand(
+                # A skipped stage never blocks the next one, whatever the rule.
+                command=plan.override(
+                    trigger_rule="none_failed" if stage in gated else "all_done"
+                )(stage)
+            )
         return group
 
-    for upstream, downstream in pairwise([container_tasks(s) for s in stages]):
+    groups = [container_tasks(stage) for stage in stages]
+    for upstream, downstream in pairwise(groups):
         upstream >> downstream
+
+    # Airflow takes the state of a run from its last tasks, so a successful mart
+    # would hide a failed league. The failed task has sent its own alert already.
+    @task(trigger_rule="one_failed", retries=0, on_failure_callback=[])
+    def watcher() -> None:
+        raise AirflowException("A task of this run failed, see the tasks above.")
+
+    groups >> watcher()

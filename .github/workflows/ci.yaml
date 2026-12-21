@@ -81,3 +81,19 @@ jobs:
           assert set(bag.dag_ids) == {"football_dimensions", "football_facts"}, bag.dag_ids
           print("DAGs parsed:", sorted(bag.dag_ids))
           PY
+
+      - name: Check that one failed league does not stop the others
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo:ro" -w /repo \
+            -e PYTHONPATH=/repo/orchestration/airflow/dags \
+            -e AIRFLOW__CORE__DAGS_FOLDER=/repo/orchestration/airflow/dags \
+            -e AIRFLOW__CORE__LOAD_EXAMPLES=false \
+            -e FOOTBALL_CONFIG_PATH=/repo/configs/config.yaml \
+            -e FOOTBALL_CONFIG_HOST_DIR=/repo/configs \
+            --entrypoint bash apache/airflow:3.3.2-python3.13 -c '
+              set -e
+              airflow db migrate
+              airflow pools set api_football 1 "API requests"
+              airflow pools set warehouse 1 "Warehouse tasks"
+              python tests/airflow/check_failure_isolation.py'

@@ -135,15 +135,49 @@ def test_nothing_is_requested_when_every_match_is_stored(monkeypatch):
     assert log["requests"] == []
 
 
-def test_a_match_missing_in_the_response_fails_after_storing_the_rest(monkeypatch):
+def test_an_omitted_match_is_reported_and_does_not_stop_later_batches(
+    monkeypatch, caplog
+):
     log = fake_services(
         monkeypatch, fixtures=SEASON, respond=lambda ids: [details(ids[0])]
     )
 
-    with pytest.raises(ValueError, match=r"no data for fixtures: \[2, 3\]"):
-        run(make_config(batch_size=3))
+    run(make_config(batch_size=3))
 
-    assert list(log["uploads"]) == [key_of(1)]
+    assert list(log["uploads"]) == [key_of(1), key_of(6)]
+    assert "no data for fixtures: [2, 3]" in caplog.text
+
+
+def test_an_omitted_match_is_requested_again_by_the_next_run(monkeypatch):
+    log = fake_services(monkeypatch, fixtures=SEASON, stored=[1, 3, 6])
+
+    run(make_config(refresh_days=0))
+
+    assert log["requests"] == [{"id": 2}]
+
+
+def test_an_omitted_match_named_by_the_user_fails(monkeypatch):
+    fake_services(monkeypatch, respond=lambda ids: [])
+
+    with pytest.raises(ValueError, match=r"no data for fixtures: \[2\]"):
+        run(make_config(), league_id=None, season=None, fixture_id=2)
+
+
+def test_incomplete_matches_fail_once_after_every_batch_is_processed(monkeypatch):
+    def respond(ids):
+        items = [details(i) for i in ids]
+        for item in items:
+            if item["fixture"]["id"] in (1, 3):
+                del item["players"]
+        return items
+
+    log = fake_services(monkeypatch, fixtures=SEASON, respond=respond)
+
+    with pytest.raises(ValueError, match=r"Fixture 1 .*Fixture 3 "):
+        run(make_config(batch_size=2))
+
+    assert log["requests"] == [{"ids": "1-2"}, {"ids": "3-6"}]
+    assert list(log["uploads"]) == [key_of(2), key_of(6)]
 
 
 def test_a_response_without_a_detail_section_is_not_stored(monkeypatch):

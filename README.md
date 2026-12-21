@@ -276,7 +276,11 @@ Both DAGs are created paused. Unpausing one schedules it for `ongoing_season`; k
 Each stage is a task group mapped over the leagues. API stages share a one-slot pool, as they share one rate limit; warehouse stages share another, so dbt builds never overlap, even between the two DAGs:
 
 * `football_dimensions`: `extract_players` → `load_players` → `build_players_staging`
-* `football_facts`: `extract_fixtures` → `extract_match_details` → `extract_injuries` → `load_fixtures` → `build_fixtures_staging` → `load_match_details` → `load_injuries` → `build_player_staging` → `build_mart`
+* `football_facts`: `extract_fixtures` → `extract_match_details` → `extract_injuries` → `load_fixtures` → `build_fixtures_staging` → `load_match_details` → `load_injuries` → `build_player_staging` → `build_mart` → `check_quarantine`
+
+**Failures.** A stage runs even if the one before it failed, so one league cannot stop the others: they are loaded and the mart is rebuilt. The failed league keeps what did load, so its fixtures can be newer than its statistics. Only `build_mart` needs its predecessor, as the data tests of the staging guard it; those tests cover all leagues together, so bad data of one league still stops the mart. The run still ends as failed: the last task, `watcher`, fails if any other did. A failed download makes the later stages of the same league fail too, so expect several alerts for one cause. The mart shows which league lags behind (`league_updated_on`, `league_last_match_on`).
+
+**Quarantine.** The API sometimes omits a finished match. The download logs it and goes on, and the next run asks for it again. `check_quarantine` lists every finished match without details in `quarantined_matches`: a new one is a warning in the task log, one missing for 3 days (`quarantine_days` in `dbt_project.yml`) fails the task and sends the alert. If the source confirms it has no details, add the match to the seed `quarantine_acknowledged` with the reason. The days count from the download that first showed the match as finished. A run tests only its own season and leagues, and skips the stage with `as_of_date`, which leaves matches out on purpose.
 
 **Replay.** Fixture lists, players and injuries are stored per snapshot date, so the changes of a season can be replayed from S3 without calling the API: load the dates in order into an empty database, as staging keeps the latest ingested version. Match details are one object per match holding the latest download; older versions are restorable from S3 versioning for 90 days.
 
@@ -376,6 +380,7 @@ uv run football-warehouse load-player-snapshot --dataset players   --league-id 8
 uv run football-warehouse load-player-snapshot --dataset sidelined --league-id 88 --season 2023 --snapshot-date 2026-11-08
 uv run football-warehouse load-player-snapshot --dataset injuries  --league-id 88 --season 2023 --snapshot-date 2026-11-08
 uv run football-warehouse build-player-staging
+uv run football-warehouse check-quarantine      # all finished matches without details
 ```
 Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for `sidelined`; `football_dimensions` uses `build-player-staging --profiles-only`.
 
@@ -390,6 +395,7 @@ Add `--team-id` for a snapshot of one team. The DAGs run these steps, except for
 | `stg_sidelined_players` | player whose absences were requested | fully |
 | `stg_sidelined_periods` | absence period | fully |
 | `stg_injuries` | player and match, latest snapshot of a league season | fully |
+| `quarantined_matches` | finished match without details, with the days it has been missing | fully, by `check-quarantine` |
 
 A reloaded match replaces all its rows, because `ReplacingMergeTree` alone would keep a player removed by a correction. The API sends `null` instead of zero for a player who played, so counting statistics become `0` for players with minutes in a match that has statistics, and stay `NULL` otherwise.
 
