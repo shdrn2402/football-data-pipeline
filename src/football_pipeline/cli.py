@@ -1,9 +1,10 @@
-from datetime import UTC, datetime
+from datetime import datetime
 
 import click
 
 from football_pipeline.core.config import load_config
 from football_pipeline.core.logger import setup_logger
+from football_pipeline.core.snapshot_date import SnapshotDate, utc_today
 from football_pipeline.services.ingestion import run_ingestion_pipeline
 from football_pipeline.services.match_details import (
     ENDPOINT as MATCH_DETAILS,
@@ -87,8 +88,8 @@ from football_pipeline.services.sidelined import run_sidelined_pipeline
 )
 @click.option(
     "--snapshot-date",
-    default=datetime.now(UTC).strftime("%Y-%m-%d"),
-    type=str,
+    default=utc_today,
+    type=SnapshotDate(),
     envvar="INGEST_SNAPSHOT_DATE",
     help="Date of the extraction snapshot, not of the matches. Default is current UTC date.",
 )

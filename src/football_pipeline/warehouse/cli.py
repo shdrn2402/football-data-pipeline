@@ -4,6 +4,7 @@ from football_pipeline.analysis.backtest import run_backtest
 from football_pipeline.analysis.value_model import run_value_model
 from football_pipeline.core.config import load_env
 from football_pipeline.core.logger import setup_logger
+from football_pipeline.core.snapshot_date import SnapshotDate
 from football_pipeline.warehouse.clickhouse import (
     SNAPSHOT_DATASETS,
     create_dashboard_user,
@@ -31,7 +32,9 @@ def cli() -> None:
 @cli.command("load-fixtures")
 @click.option("--league-id", required=True, type=int)
 @click.option("--season", required=True, type=int)
-@click.option("--snapshot-date", required=True, type=str, help="Snapshot date.")
+@click.option(
+    "--snapshot-date", required=True, type=SnapshotDate(), help="Snapshot date."
+)
 def load_fixtures_command(league_id: int, season: int, snapshot_date: str) -> None:
     """Loads one fixtures snapshot from S3 into the raw table."""
     load_fixtures(league_id, season, snapshot_date)
@@ -40,7 +43,9 @@ def load_fixtures_command(league_id: int, season: int, snapshot_date: str) -> No
 @cli.command("build-staging")
 @click.option("--league-id", required=True, type=int)
 @click.option("--season", required=True, type=int)
-@click.option("--snapshot-date", required=True, type=str, help="Snapshot date.")
+@click.option(
+    "--snapshot-date", required=True, type=SnapshotDate(), help="Snapshot date."
+)
 def build_staging_command(league_id: int, season: int, snapshot_date: str) -> None:
     """Builds the dbt staging models from one raw snapshot and tests them."""
     build_staging(league_id, season, snapshot_date)
@@ -56,7 +61,9 @@ def load_match_details_command() -> None:
 @click.option("--dataset", required=True, type=click.Choice(list(SNAPSHOT_DATASETS)))
 @click.option("--league-id", required=True, type=int)
 @click.option("--season", required=True, type=int)
-@click.option("--snapshot-date", required=True, type=str, help="Snapshot date.")
+@click.option(
+    "--snapshot-date", required=True, type=SnapshotDate(), help="Snapshot date."
+)
 @click.option("--team-id", type=int, help="Loads the snapshot of one team.")
 def load_player_snapshot_command(
     dataset: str, league_id: int, season: int, snapshot_date: str, team_id: int | None
@@ -73,7 +80,9 @@ def build_player_staging_command(profiles_only: bool) -> None:
 
 
 @cli.command("load-transfermarkt")
-@click.option("--snapshot-date", required=True, type=str, help="Snapshot date.")
+@click.option(
+    "--snapshot-date", required=True, type=SnapshotDate(), help="Snapshot date."
+)
 def load_transfermarkt_command(snapshot_date: str) -> None:
     """Loads one transfermarkt-datasets snapshot into its raw tables."""
     load_transfermarkt(snapshot_date)
