@@ -16,6 +16,7 @@ FROM
         argMax(payload, ingested_at) AS latest,
         max(ingested_at) AS loaded_at
     FROM {{ source('raw', 'raw_players') }}
+    -- The others are listed in quarantined_records.
     WHERE player_id != 0
     GROUP BY player_id
 )

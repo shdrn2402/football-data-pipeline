@@ -130,7 +130,7 @@ def insert_injury(day, player_id):
     }
     clickhouse.execute(
         "INSERT INTO raw_injuries VALUES (88, 2023, {day:Date}, 1, {id:UInt64}, "
-        "toDateTime64({day:Date}, 3, 'UTC'), {payload:String})",
+        "toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0)",
         {"day": day, "id": player_id, "payload": json.dumps(payload)},
     )
 
@@ -166,7 +166,7 @@ def test_the_latest_profile_wins(database):
         }
         clickhouse.execute(
             "INSERT INTO raw_players VALUES (88, 2023, {day:Date}, 1, "
-            "toDateTime64({day:Date}, 3, 'UTC'), {payload:String})",
+            "toDateTime64({day:Date}, 3, 'UTC'), {payload:String}, 0)",
             {"day": day, "payload": json.dumps(payload)},
         )
 
@@ -216,7 +216,7 @@ def insert_profile(player_id, born="2000-01-01"):
     payload = {"player": {"id": player_id, "birth": {"date": born}}}
     clickhouse.execute(
         "INSERT INTO raw_players VALUES (88, 2023, '2026-11-01', {id:UInt64}, "
-        "toDateTime64('2026-11-01', 3, 'UTC'), {payload:String})",
+        "toDateTime64('2026-11-01', 3, 'UTC'), {payload:String}, 0)",
         {"id": player_id, "payload": json.dumps(payload)},
     )
 

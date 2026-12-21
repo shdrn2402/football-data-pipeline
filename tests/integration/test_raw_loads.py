@@ -9,7 +9,9 @@ import csv
 import gzip
 import json
 import os
-from datetime import UTC, datetime, timedelta
+import time
+import uuid
+from datetime import datetime
 
 import boto3
 import pytest
@@ -23,7 +25,6 @@ from football_pipeline.services import (
 )
 from football_pipeline.warehouse import clickhouse
 
-BUCKET = "landing-test"
 SNAPSHOT = "2026-11-01"
 LEAGUE, SEASON = 88, 2023
 
@@ -34,23 +35,25 @@ def config(database, monkeypatch):
     # The tests and ClickHouse may run in different networks.
     server = os.environ.get("S3_TEST_URL", "http://127.0.0.1:5000")
     server_for_clickhouse = os.environ.get("S3_TEST_CLICKHOUSE_URL", "http://s3:5000")
+    # A name of its own, so the cleanup never empties a bucket of someone else.
+    name = f"landing-test-{uuid.uuid4().hex}"
     # Without these boto3 would use the real account of the developer.
     monkeypatch.setenv("AWS_ENDPOINT_URL_S3", server)
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
-    monkeypatch.setenv("AWS_S3_LANDING_BUCKET_NAME", BUCKET)
+    monkeypatch.setenv("AWS_S3_LANDING_BUCKET_NAME", name)
     monkeypatch.setattr(
         clickhouse,
         "build_s3_url",
-        lambda key: f"{server_for_clickhouse}/{BUCKET}/{key}",
+        lambda key: f"{server_for_clickhouse}/{name}/{key}",
     )
 
-    bucket = boto3.resource("s3").Bucket(BUCKET)
+    bucket = boto3.resource("s3").Bucket(name)
     bucket.create()
     settings = read_config()
     settings["api"]["limits"]["delay_seconds"] = 0
-    yield {**settings, "api_football_key": "test", "aws_s3_landing_bucket": BUCKET}
+    yield {**settings, "api_football_key": "test", "aws_s3_landing_bucket": name}
     bucket.objects.all().delete()
     bucket.delete()
 
@@ -78,11 +81,29 @@ def rows(columns, table):
     return [json.loads(line) for line in result.splitlines()]
 
 
-def assert_recent(table, column="ingested_at"):
-    """The time comes from the object, a wrong path would give 1970 or an error."""
-    [[oldest]] = rows(f"toUnixTimestamp(min({column}))", table)
-    age = datetime.now(UTC) - datetime.fromtimestamp(int(oldest), UTC)
-    assert abs(age) < timedelta(minutes=5)
+def stored(config, name):
+    """The objects whose key contains the name, in the order of their keys."""
+    bucket = boto3.resource("s3").Bucket(config["aws_s3_landing_bucket"])
+    return [item for item in bucket.objects.all() if f"/{name}/" in item.key]
+
+
+def ingested_at(item):
+    """The time written into an object, in milliseconds like the raw tables."""
+    text = json.loads(item.get()["Body"].read())["_metadata"]["ingested_at"]
+    return int(datetime.fromisoformat(text).timestamp() * 1000)
+
+
+def modified_at(item):
+    return int(item.last_modified.timestamp())
+
+
+def loaded_times(table, column="toUnixTimestamp64Milli(ingested_at)"):
+    return [int(value) for [value] in rows(f"DISTINCT {column}", table)]
+
+
+def wait_for_the_next_second():
+    """S3 keeps modification times in seconds, so a load must start in a later one."""
+    time.sleep(1.1)
 
 
 def fixture(fixture_id):
@@ -112,7 +133,15 @@ def test_fixtures_are_loaded_with_their_ids(config, monkeypatch):
         [LEAGUE, SEASON, SNAPSHOT, 2],
     ]
     assert [json.loads(row[4]) for row in loaded] == items
-    assert_recent("raw_fixtures")
+    [item] = stored(config, "fixtures")
+    assert loaded_times("raw_fixtures") == [ingested_at(item)]
+
+
+def match_rows():
+    loaded = rows(
+        "league_id, season, toUInt32(fixture_id), payload", "raw_match_details"
+    )
+    return [[*row[:3], json.loads(row[3])] for row in loaded]
 
 
 def test_match_details_are_loaded_once_until_they_change(config, monkeypatch):
@@ -124,18 +153,29 @@ def test_match_details_are_loaded_once_until_they_change(config, monkeypatch):
     answer(monkeypatch, match_details, details)
     match_details.run_match_details_pipeline(config, SNAPSHOT, LEAGUE, SEASON)
 
+    wait_for_the_next_second()
+
     # Two objects are read by one brace list.
     clickhouse.load_match_details()
 
-    loaded = rows(
-        "league_id, season, toUInt32(fixture_id), payload", "raw_match_details"
-    )
-    assert [row[:3] for row in loaded] == [[LEAGUE, SEASON, 1], [LEAGUE, SEASON, 2]]
-    assert [json.loads(row[3]) for row in loaded] == details
-    assert_recent("raw_match_details")
-    assert_recent("raw_match_details", "source_modified_at")
-    # The time ClickHouse stored is the one the S3 listing shows.
+    assert match_rows() == [
+        [LEAGUE, SEASON, item["fixture"]["id"], item] for item in details
+    ]
+    objects = stored(config, "match_details")
+    assert loaded_times("raw_match_details") == sorted(map(ingested_at, objects))
+    assert loaded_times(
+        "raw_match_details", "toUnixTimestamp(source_modified_at)"
+    ) == sorted(set(map(modified_at, objects)))
     assert clickhouse.find_changed_match_objects() == []
+
+    details[1]["events"] = [{"type": "Goal"}]
+    answer(monkeypatch, match_details, [details[1]])
+    match_details.run_match_details_pipeline(config, SNAPSHOT, fixture_id=2)
+    assert clickhouse.find_changed_match_objects() == [2]
+
+    clickhouse.load_match_details()
+
+    assert [row[3] for row in match_rows()] == details
 
 
 def test_players_are_loaded_with_their_ids(config, monkeypatch):
@@ -152,7 +192,8 @@ def test_players_are_loaded_with_their_ids(config, monkeypatch):
         [LEAGUE, SEASON, SNAPSHOT, 8],
     ]
     assert [json.loads(row[4]) for row in loaded] == items
-    assert_recent("raw_players")
+    [item] = stored(config, "players_statistics")
+    assert loaded_times("raw_players") == [ingested_at(item)]
 
 
 def test_injuries_are_loaded_with_their_ids(config, monkeypatch):
@@ -168,7 +209,42 @@ def test_injuries_are_loaded_with_their_ids(config, monkeypatch):
     )
     assert loaded[:5] == [LEAGUE, SEASON, SNAPSHOT, 1, 7]
     assert json.loads(loaded[5]) == item
-    assert_recent("raw_injuries")
+    [item] = stored(config, "injuries")
+    assert loaded_times("raw_injuries") == [ingested_at(item)]
+
+
+@pytest.mark.parametrize(
+    ("dataset", "endpoint", "good", "broken"),
+    [
+        (
+            "players",
+            "players_statistics",
+            {"player": {"id": 7}},
+            [{"player": {"id": None}}, {"player": {"id": None}}, {"player": {}}],
+        ),
+        (
+            "injuries",
+            "injuries",
+            {"player": {"id": 7}, "fixture": {"id": 1}},
+            [
+                {"player": {"id": 0, "name": "A"}, "fixture": {"id": 1}},
+                {"player": {"id": 0, "name": "A"}, "fixture": {"id": 1}},
+                {"player": {"id": 7}, "fixture": {}},
+            ],
+        ),
+    ],
+)
+def test_records_without_an_id_do_not_collapse(
+    config, monkeypatch, dataset, endpoint, good, broken
+):
+    ingest(monkeypatch, config, endpoint, [good, *broken])
+
+    clickhouse.load_player_snapshot(dataset, LEAGUE, SEASON, SNAPSHOT)
+
+    loaded = rows("missing_id_hash != 0, payload", f"raw_{dataset}")
+    assert [json.loads(payload) for missing, payload in loaded if not missing] == [good]
+    listed = [json.loads(payload) for missing, payload in loaded if missing]
+    assert sorted(listed, key=json.dumps) == sorted(broken, key=json.dumps)
 
 
 def test_sidelined_keeps_requested_players_the_api_left_out(config, monkeypatch):
@@ -189,7 +265,8 @@ def test_sidelined_keeps_requested_players_the_api_left_out(config, monkeypatch)
         [LEAGUE, SEASON, SNAPSHOT, 8],
     ]
     assert [json.loads(row[4]) for row in loaded] == [[period], []]
-    assert_recent("raw_sidelined")
+    [item] = stored(config, "sidelined")
+    assert loaded_times("raw_sidelined") == [ingested_at(item)]
 
 
 def test_transfermarkt_keeps_the_dates_of_the_file(config, monkeypatch):
@@ -220,8 +297,11 @@ def test_transfermarkt_keeps_the_dates_of_the_file(config, monkeypatch):
         return {}
 
     monkeypatch.setattr(transfermarkt, "download_file", download)
-    transfermarkt.run_transfermarkt_pipeline(config, BUCKET, SNAPSHOT)
+    transfermarkt.run_transfermarkt_pipeline(
+        config, config["aws_s3_landing_bucket"], SNAPSHOT
+    )
 
+    wait_for_the_next_second()
     clickhouse.load_transfermarkt(SNAPSHOT)
 
     assert rows(
@@ -235,5 +315,8 @@ def test_transfermarkt_keeps_the_dates_of_the_file(config, monkeypatch):
         "current_club_name",
         "raw_transfermarkt_player_valuations",
     ) == [[SNAPSHOT, 7, "2024-06-01", "500000", "Ajax"]]
-    assert_recent("raw_transfermarkt_players")
-    assert_recent("raw_transfermarkt_player_valuations")
+    for name in files:
+        [item] = stored(config, name)
+        assert loaded_times(
+            f"raw_transfermarkt_{name}", "toUnixTimestamp(ingested_at)"
+        ) == [modified_at(item)]

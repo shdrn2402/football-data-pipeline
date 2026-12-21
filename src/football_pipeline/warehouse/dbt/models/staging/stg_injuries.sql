@@ -13,11 +13,7 @@ SELECT
     JSONExtractString(payload, 'player', 'reason') AS reason,
     ingested_at
 FROM {{ source('raw', 'raw_injuries') }} FINAL
-WHERE (league_id, season, snapshot_date) IN
-(
-    SELECT league_id, season, max(snapshot_date)
-    FROM {{ source('raw', 'raw_injuries') }}
-    GROUP BY league_id, season
-)
+WHERE {{ in_latest_league_snapshot('raw_injuries') }}
+  -- The others are listed in quarantined_records.
   AND player_id != 0
   AND fixture_id != 0
