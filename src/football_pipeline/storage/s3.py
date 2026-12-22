@@ -1,3 +1,4 @@
+import gzip
 import json
 import logging
 from datetime import datetime
@@ -7,6 +8,9 @@ import boto3
 import botocore.exceptions
 
 logger = logging.getLogger(__name__)
+
+# Every raw JSON object has this name. ClickHouse unpacks it because of the extension.
+RAW_OBJECT_NAME = "data.json.gz"
 
 # Query parameters that narrow a response, mapped to their S3 partition names.
 # "id" selects a player on /players; elsewhere it is part of the template.
@@ -44,7 +48,7 @@ def build_s3_key(template_string: str, **kwargs) -> str:
     values = {key: value for key, value in kwargs.items() if value is not None}
     try:
         base_path = template_string.format(**values)
-        s3_key = f"{base_path}/data.json"
+        s3_key = f"{base_path}/{RAW_OBJECT_NAME}"
     except KeyError as e:
         logger.error(f"Missing placeholder for S3 key construction: {e}")
         raise
@@ -55,8 +59,26 @@ def build_s3_key(template_string: str, **kwargs) -> str:
     return s3_key
 
 
+def pack_json(data: str | dict) -> bytes:
+    """Serializes data to gzipped JSON without whitespace.
+
+    The gzip header holds no time, so the same data always gives the same bytes.
+    """
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return gzip.compress(text.encode(), mtime=0)
+
+
+def unpack_json(body: bytes) -> dict:
+    """Reads gzipped JSON.
+
+    Raises:
+        gzip.BadGzipFile: If the body is not gzip data.
+    """
+    return json.loads(gzip.decompress(body))
+
+
 def upload_to_s3(data: str | dict, bucket: str, s3_key: str) -> None:
-    """Uploads a dictionary as a JSON object to an AWS S3 bucket.
+    """Uploads a dictionary as a gzipped JSON object to an AWS S3 bucket.
 
     Args:
         data (str | dict): The payload to serialize and upload.
@@ -68,7 +90,7 @@ def upload_to_s3(data: str | dict, bucket: str, s3_key: str) -> None:
         TypeError: If the data object is not JSON serializable.
     """
     s3 = boto3.resource("s3")
-    body = json.dumps(data, ensure_ascii=False, indent=4)
+    body = pack_json(data)
     try:
         s3.Bucket(bucket).put_object(Key=s3_key, Body=body)
     except botocore.exceptions.ClientError as e:
@@ -101,7 +123,7 @@ def upload_file_to_s3(
 
 
 def read_json_from_s3(bucket: str, s3_key: str) -> dict:
-    """Reads a JSON object from an AWS S3 bucket.
+    """Reads a gzipped JSON object from an AWS S3 bucket.
 
     Raises:
         botocore.exceptions.ClientError: If the object cannot be read.
@@ -111,11 +133,13 @@ def read_json_from_s3(bucket: str, s3_key: str) -> dict:
     except botocore.exceptions.ClientError as e:
         logger.error(f"Failed to read S3 bucket '{bucket}' at '{s3_key}': {e}")
         raise
-    return json.loads(response["Body"].read())
+    return unpack_json(response["Body"].read())
 
 
 def list_s3_objects(bucket: str, prefix: str) -> dict[str, datetime]:
-    """Returns the keys under a prefix with their modification times.
+    """Returns the raw JSON keys under a prefix with their modification times.
+
+    Other objects are left out, such as the uncompressed data.json written before.
 
     Raises:
         botocore.exceptions.ClientError: If listing is not allowed or fails.
@@ -130,6 +154,7 @@ def list_s3_objects(bucket: str, prefix: str) -> dict[str, datetime]:
             item["Key"]: item["LastModified"]
             for page in pages
             for item in page.get("Contents", [])
+            if item["Key"].endswith(f"/{RAW_OBJECT_NAME}")
         }
     except botocore.exceptions.ClientError as e:
         logger.error(f"Failed to list S3 bucket '{bucket}' at '{prefix}': {e}")
@@ -137,5 +162,5 @@ def list_s3_objects(bucket: str, prefix: str) -> dict[str, datetime]:
 
 
 def list_s3_keys(bucket: str, prefix: str) -> set[str]:
-    """Returns all object keys under a prefix."""
+    """Returns the raw JSON keys under a prefix."""
     return set(list_s3_objects(bucket, prefix))

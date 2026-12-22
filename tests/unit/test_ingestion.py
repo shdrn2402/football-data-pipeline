@@ -37,7 +37,7 @@ def test_fixtures_request_covers_whole_season(monkeypatch):
     assert captured["query_params"] == {"league": 39, "season": 2023}
     assert (
         captured["s3_key"]
-        == "raw/api_football/fixtures/league_id=39/season=2023/date=2026-11-07/data.json"
+        == "raw/api_football/fixtures/league_id=39/season=2023/date=2026-11-07/data.json.gz"
     )
 
 
@@ -169,7 +169,7 @@ def test_filters_are_part_of_s3_key(monkeypatch, endpoint, filters, expected_key
         **filters,
     )
 
-    assert keys == [f"{expected_key}/data.json"]
+    assert keys == [f"{expected_key}/data.json.gz"]
 
 
 @pytest.mark.parametrize(
