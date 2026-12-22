@@ -74,10 +74,10 @@ def test_load_raw_snapshot_sends_escaped_keys_outside_params(monkeypatch):
 
     monkeypatch.setattr(clickhouse, "execute", fake_execute)
 
-    clickhouse.load_raw_snapshot({"s3_url": "https://example/data.json"})
+    clickhouse.load_raw_snapshot({"s3_url": "https://example/data.json.gz"})
 
     assert "'key-id', 'se\\'cret'" in captured["statement"]
-    assert captured["params"] == {"s3_url": "https://example/data.json"}
+    assert captured["params"] == {"s3_url": "https://example/data.json.gz"}
 
 
 @pytest.mark.parametrize(
@@ -123,9 +123,9 @@ def test_only_new_or_changed_match_objects_are_loaded(monkeypatch):
         clickhouse,
         "list_s3_objects",
         lambda bucket, key_prefix: {
-            f"{prefix}1/data.json": modified(100),
-            f"{prefix}2/data.json": modified(250),
-            f"{prefix}3/data.json": modified(100),
+            f"{prefix}1/data.json.gz": modified(100),
+            f"{prefix}2/data.json.gz": modified(250),
+            f"{prefix}3/data.json.gz": modified(100),
         },
     )
     monkeypatch.setattr(clickhouse, "execute", lambda *args: "1\t100\n2\t200")
@@ -151,7 +151,7 @@ def test_match_objects_are_loaded_in_batches(monkeypatch, changed, selectors):
     clickhouse.load_match_details()
 
     assert [url["s3_url"].partition("fixture_id=")[2] for url in urls] == [
-        f"{selector}/data.json" for selector in selectors
+        f"{selector}/data.json.gz" for selector in selectors
     ]
 
 

@@ -33,7 +33,7 @@ def fake_services(monkeypatch, player_ids, respond=None, dates=("2026-11-27",)):
         return {"payload": {"response": [{"player": {"id": i}} for i in player_ids]}}
 
     def fake_list(bucket, prefix):
-        return {f"{prefix}{day}/data.json" for day in dates}
+        return {f"{prefix}{day}/data.json.gz" for day in dates}
 
     monkeypatch.setattr(sidelined, "list_s3_keys", fake_list)
     monkeypatch.setattr(sidelined, "fetch_data", fake_fetch_data)
@@ -58,7 +58,7 @@ def test_players_snapshot_and_result_share_the_filters(monkeypatch, team_id, par
 
     run(make_config(), team_id=team_id)
 
-    suffix = f"league_id=88/season=2023{partition}/date=2026-11-27/data.json"
+    suffix = f"league_id=88/season=2023{partition}/date=2026-11-27/data.json.gz"
     assert log["read"] == [f"raw/api_football/players_statistics/{suffix}"]
     assert list(log["uploads"]) == [f"raw/api_football/sidelined/{suffix}"]
 
@@ -145,11 +145,11 @@ def test_the_latest_players_snapshot_up_to_the_date_is_read(monkeypatch):
 
     suffix = "league_id=88/season=2023"
     assert log["read"] == [
-        f"raw/api_football/players_statistics/{suffix}/date=2026-11-23/data.json"
+        f"raw/api_football/players_statistics/{suffix}/date=2026-11-23/data.json.gz"
     ]
     # The result keeps the date of the run.
     assert list(log["uploads"]) == [
-        f"raw/api_football/sidelined/{suffix}/date=2026-11-27/data.json"
+        f"raw/api_football/sidelined/{suffix}/date=2026-11-27/data.json.gz"
     ]
 
 

@@ -23,6 +23,7 @@ from football_pipeline.services import (
     sidelined,
     transfermarkt,
 )
+from football_pipeline.storage.s3 import pack_json, unpack_json
 from football_pipeline.warehouse import clickhouse
 from football_pipeline.warehouse.transform import build_player_staging
 
@@ -90,7 +91,7 @@ def stored(config, name):
 
 def ingested_at(item):
     """The time written into an object, in milliseconds like the raw tables."""
-    text = json.loads(item.get()["Body"].read())["_metadata"]["ingested_at"]
+    text = unpack_json(item.get()["Body"].read())["_metadata"]["ingested_at"]
     return int(datetime.fromisoformat(text).timestamp() * 1000)
 
 
@@ -167,6 +168,14 @@ def test_match_details_are_loaded_once_until_they_change(config, monkeypatch):
     assert loaded_times(
         "raw_match_details", "toUnixTimestamp(source_modified_at)"
     ) == sorted(set(map(modified_at, objects)))
+    assert clickhouse.find_changed_match_objects() == []
+
+    # An uncompressed object left from before the compression is not a match object.
+    boto3.client("s3").put_object(
+        Bucket=config["aws_s3_landing_bucket"],
+        Key=objects[0].key.removesuffix(".gz"),
+        Body=b"{}",
+    )
     assert clickhouse.find_changed_match_objects() == []
 
     details[1]["events"] = [{"type": "Goal"}]
@@ -401,10 +410,10 @@ def test_a_players_snapshot_without_rows_does_not_replace_the_stored_one(
     ingest(monkeypatch, config, "players_statistics", [{"player": {"id": 7}}])
     clickhouse.load_player_snapshot("players", LEAGUE, SEASON, SNAPSHOT)
     [item] = stored(config, "players_statistics")
-    envelope = json.loads(item.get()["Body"].read())
+    envelope = unpack_json(item.get()["Body"].read())
     envelope["_metadata"]["ingested_at"] = "2099-01-01T00:00:00+00:00"
     envelope["payload"]["response"] = []
-    item.put(Body=json.dumps(envelope))
+    item.put(Body=pack_json(envelope))
 
     with pytest.raises(ValueError, match="No rows found"):
         clickhouse.load_player_snapshot("players", LEAGUE, SEASON, SNAPSHOT)
