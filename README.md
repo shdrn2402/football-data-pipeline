@@ -316,21 +316,21 @@ ORDER BY season, league_id;
 ```
 
 ### Runs and loaded data
-Captured on 2026-11-28 unless a caption gives another date; times in Airflow are shown as UTC+2.
+Captured on 2026-12-23 unless a caption gives another date; times in Airflow are shown as UTC+2.
 
-Seasons 2015 to 2026 were loaded one run per season. These runs used the earlier single DAG, `football_incremental_elt`, before it was split into the two DAGs above. `repeat_2023` loaded a season a second time and wrote no match objects.
+Seasons 2015 to 2026 were loaded one run per season on 2026-11-28. These runs used the earlier single DAG, `football_incremental_elt`, before it was split into the two DAGs above. `repeat_2023` loaded a season a second time and wrote no match objects.
 
 ![Successful runs of the bulk load](docs/screenshots/airflow_bulk_runs.png)
 
-All DAG runs of the last 24 hours succeeded. The skipped tasks are the extract stages of `replay` runs, which call no API:
+All DAG runs of the last 24 hours succeeded. The skipped tasks are the extract stages of `replay` runs, which call no API, and `watcher`, which runs only if a task failed:
 
 ![Airflow overview with successful runs](docs/screenshots/airflow_overview.png)
 
-Both DAGs enabled, with their schedules and next runs:
+Both DAGs enabled, with their schedules and next runs. The red bar is the Slack alert test of 2026-12-01 described above, which fails on purpose:
 
 ![Dimension and fact DAGs](docs/screenshots/airflow_dags.png)
 
-A scheduled run of `football_facts` on 2026-11-29: every stage is a task group, the stages run one after another, and all succeeded on the first try:
+A scheduled run of `football_facts` on 2026-12-23: every stage is a task group, the stages run one after another, and all succeeded on the first try. `watcher` is linked to every stage and fails the run if any task failed, so in a successful run it is skipped:
 
 ![Scheduled run of the facts DAG](docs/screenshots/airflow_facts_run.png)
 
