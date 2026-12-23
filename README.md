@@ -334,7 +334,7 @@ A scheduled run of `football_facts` on 2026-12-23: every stage is a task group, 
 
 ![Scheduled run of the facts DAG](docs/screenshots/airflow_facts_run.png)
 
-Incremental loading in the live season: the log of `extract_match_details` for EFL Championship in the scheduled run of 2026-11-30. Of 216 finished matches, 1 was not stored yet and 11 recent ones were downloaded again for late corrections, so the run requested 12 matches instead of the whole season:
+Incremental loading in the live season: the log of `extract_match_details` for EFL Championship in the scheduled run of 2026-12-23. All 264 finished matches were already stored and none was recent enough to be downloaded again for late corrections, so the run requested no match details from the API:
 
 ![Log of an incremental download of match details](docs/screenshots/airflow_match_details_log.png)
 
