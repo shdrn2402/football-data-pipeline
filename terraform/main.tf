@@ -7,8 +7,8 @@ terraform {
   }
 
   backend "s3" {
-    bucket       = "football-data-pipeline-terraform-state"
-    key          = "global/s3/terraform.tfstate"
+    bucket       = "shared-tfstate-my-de-bootcamp"
+    key          = "football-data-pipeline/terraform.tfstate"
     region       = "eu-central-1"
     use_lockfile = true
     encrypt      = true
