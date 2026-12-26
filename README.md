@@ -58,7 +58,8 @@ flowchart TD
 
 ## ⚙️ Key Technical Features
 
-* **Infrastructure as Code (IaC):** AWS S3 landing bucket and scoped IAM ingestion policies managed via **Terraform** (AWS provider ~> 6.0) with remote state in S3 and native S3 state locking. Both buckets are versioned and cannot be destroyed while they hold objects.
+* **Infrastructure as Code (IaC):** AWS S3 landing bucket and scoped IAM ingestion policies managed via **Terraform** (AWS provider ~> 6.0) with native S3 state locking. The state is kept in an S3 bucket shared by all my projects, each under its own key. The landing bucket is versioned, and Terraform cannot destroy it while it holds objects.
+* **Budget Control:** A monthly **AWS Budgets** cost budget covers the whole AWS account, not only this project. It sends an email when actual costs exceed 80% of the limit or forecasted costs exceed 100%. It is managed with Terraform in a separate account-level project, not in this repository.
 * **Resilient Ingestion Engine (`src/`):** Parameterized CLI built with `click` and `requests`. Features automated pagination, rate-limit sleep windows, dynamic S3 folder partitioning from per-endpoint templates (e.g. `league_id / season / date`), and structured logging.
 * **Orchestration Layer:** **Apache Airflow 3.3.2** in a Docker Compose stack with a PostgreSQL 18 metadata database; every task runs the project image.
 * **Local Data Warehouse:** **ClickHouse 26.8 LTS** included in the stack, with persistent volumes and a health check. The Airflow DAGs `football_dimensions` and `football_facts` load players, matches and injuries of the tracked leagues into raw tables, and build staging and the scouting mart with **dbt**.
@@ -88,7 +89,6 @@ football-data-pipeline/
 │       ├── storage/          # S3 uploads
 │       └── warehouse/        # ClickHouse loading CLI, SQL and the dbt project
 ├── terraform/                # IaC definitions (S3, IAM)
-├── terraform-backend/        # IaC state bucket definition
 ├── tests/
 │   ├── airflow/              # Failure isolation and connections, run in the Airflow image
 │   ├── integration/          # S3 loads, dbt models and dashboard queries on a real ClickHouse
@@ -123,15 +123,17 @@ football-data-pipeline/
 ## 🚀 Setup & Quickstart
 
 ### 1. Provision Infrastructure with Terraform
-Navigate to the terraform directory to initialize and deploy the S3 Data Lake and IAM credentials:
-```bash
-# 1. Create the remote state bucket
-cd terraform-backend
-terraform init
-terraform apply -auto-approve
+Terraform creates the S3 landing bucket and the IAM user that writes to it. Its state is stored in a separate S3 bucket, which must exist before `terraform init`: this repository does not create it.
 
-# 2. Provision landing zone and IAM
-cd ../terraform
+**State bucket.** The `backend "s3"` block in `terraform/main.tf` points to my shared bucket. To deploy your own copy, create a bucket in your AWS account (or take one you already have) and put its name into `bucket`. Several projects can share it as long as each has its own `key`:
+```bash
+aws s3api create-bucket --bucket <state-bucket> --region eu-central-1 --create-bucket-configuration LocationConstraint=eu-central-1
+aws s3api put-bucket-versioning --bucket <state-bucket> --versioning-configuration Status=Enabled
+```
+
+**Landing bucket and IAM user:**
+```bash
+cd terraform
 terraform init
 terraform plan -var="environment=dev"
 terraform apply -var="environment=dev"
